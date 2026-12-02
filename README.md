@@ -108,8 +108,8 @@ The optional YouTube PO Token integration packages the provider's GPLv3 plugin a
 ## 🖼 Screenshots
 
 The release marketing set is kept under [`Marketing/v0.9.2`](Marketing/v0.9.2).
-It is captured from the final packaged app in both Light and Dark mode; no
-mockups or generated application screenshots are used. The set covers Batch
+The capture checklist covers the final packaged app in both Light and Dark
+mode; screenshots are not fabricated or generated. The set covers Batch
 Convert, Watch Folder, Video to GIF, Video Convert, Grab Stills, Universal
 Downloader, and About & Update Center.
 
