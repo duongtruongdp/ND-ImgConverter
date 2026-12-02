@@ -31,6 +31,33 @@ export type UpdateCheckResult = {
   updates: EngineAsset[];
 };
 
+const compareVersions = (left: string, right: string) => {
+  const parse = (value: string) => value.split(/[._-]/).map((part) => Number.parseInt(part, 10) || 0);
+  const a = parse(left);
+  const b = parse(right);
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const delta = (a[index] ?? 0) - (b[index] ?? 0);
+    if (delta !== 0) return delta;
+  }
+  return 0;
+};
+
+/** Reconcile persisted/feed candidates against the runtime inventory. Unknown is not older. */
+export const reconcileEngineUpdateResult = (result: UpdateCheckResult): UpdateCheckResult => {
+  if (result.state !== 'updateAvailable') return { ...result, updates: [] };
+  const installed = result.installedVersions ?? {};
+  const updates = result.updates.filter((asset) => {
+    const current = installed[asset.engine];
+    return typeof current === 'string' && current.trim().length > 0 && compareVersions(asset.version, current) > 0;
+  });
+  return {
+    ...result,
+    state: updates.length ? 'updateAvailable' : 'upToDate',
+    updates,
+    message: updates.length ? result.message : 'Everything is up to date.',
+  };
+};
+
 export type EngineUpdateCheckState = {
   lastAttemptAt: number;
   lastSuccessAt?: number;
@@ -124,7 +151,8 @@ export const checkEngineUpdatesNow = ({
   if (inFlight) return inFlight;
   const started = typeof performance === 'undefined' ? 0 : performance.now();
   const request = invokeImpl<UpdateCheckResult>('check_engine_updates')
-    .then((result) => {
+    .then((rawResult) => {
+      const result = reconcileEngineUpdateResult(rawResult);
       const previous = readEngineUpdateCheckState(storage);
       const successful = result.state === 'upToDate' || result.state === 'updateAvailable';
       writeEngineUpdateCheckState({

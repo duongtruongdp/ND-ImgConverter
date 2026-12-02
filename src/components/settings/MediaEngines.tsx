@@ -31,6 +31,7 @@ export const MediaEngines = () => {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
+  const [updateStage, setUpdateStage] = useState<'downloading' | 'verifying' | 'installing' | null>(null);
   const [updateProgress, setUpdateProgress] = useState<{ completed: number; total: number } | null>(null);
   const requestRef = useRef<Promise<void> | null>(null);
   const checkRequestRef = useRef<Promise<void> | null>(null);
@@ -123,16 +124,19 @@ export const MediaEngines = () => {
       setError('Update paused while a media download is running.');
       return;
     }
-    setUpdating(asset.engine); setUpdateProgress(null); setError(null);
+    setUpdating(asset.engine); setUpdateStage('downloading'); setUpdateProgress(null); setError(null);
     try {
       const stagedPath = await invoke<string>('download_engine_update', { asset });
+      setUpdateStage('verifying');
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      setUpdateStage('installing');
       await invoke('install_engine_update', { request: { asset, stagedPath, activeJobs: 0 } });
       await refresh(true);
       setCheck((current) => current ? { ...current, updates: current.updates.filter((candidate) => !(candidate.engine === asset.engine && candidate.version === asset.version)), state: 'upToDate', message: 'Engine updated and checked.' } : current);
     } catch (reason) {
       if (mountedRef.current) setError(String(reason));
     } finally {
-      if (mountedRef.current) { setUpdating(null); setUpdateProgress(null); }
+      if (mountedRef.current) { setUpdating(null); setUpdateStage(null); setUpdateProgress(null); }
     }
   };
 
@@ -141,7 +145,7 @@ export const MediaEngines = () => {
     <div className="mt-2 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] theme-text-muted">{check?.state === 'notConfigured' ? "Verified updates aren't configured yet." : 'Updates use a signed manifest.'}</p><button type="button" onClick={() => void checkForUpdates()} disabled={loading || Boolean(updating)} className="theme-surface-control flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px]"><RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Check</button></div>
       {loading && <p className="text-[10px] theme-text-muted">Checking engines…</p>}
-      {updating && <p className="text-[10px] text-blue-300">Updating {updating}… {updateProgress && updateProgress.total > 0 ? `${Math.round(updateProgress.completed / updateProgress.total * 100)}%` : 'preparing'}</p>}
+      {updating && <p className="text-[10px] text-blue-300">{updateStage === 'downloading' ? 'Downloading' : updateStage === 'verifying' ? 'Verifying' : 'Activating'} {updating}… {updateStage === 'downloading' && updateProgress && updateProgress.total > 0 ? `${Math.min(99, Math.round(updateProgress.completed / updateProgress.total * 100))}%` : ''}</p>}
       {error && <p className="text-[10px] theme-error">Couldn’t load media engines: {error}</p>}
       {check && <p className={`rounded-lg px-2 py-1.5 text-[11px] ${check.state === 'failed' ? 'theme-error bg-red-500/5' : 'theme-text-muted bg-blue-500/5'}`}>{check.message}</p>}
       {items.map((item) => { const available = check?.updates.find((candidate) => candidate.engine === item.key); return <div key={item.key} className="theme-surface-elevated rounded-lg border px-2.5 py-2"><div className="flex items-center gap-2"><span className="text-xs font-medium theme-text-primary">{item.label}</span>{item.status === 'available' ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> : <TriangleAlert className="h-3.5 w-3.5 text-amber-400" />}<span className="text-[10px] theme-text-muted">{item.installedVersion ? visibleVersion(item.installedVersion) : item.status}</span><span className="ml-auto text-[10px] theme-text-muted">{sourceLabel(item.source)}</span></div><div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] theme-text-muted">{available && <><span>Available: {visibleVersion(available.version)}</span><button type="button" onClick={() => void update(available)} disabled={loading || Boolean(updating)} className="theme-link disabled:opacity-50">Update</button></>}{item.rollbackAvailable && <button type="button" onClick={() => void rollback(item.key)} disabled={loading || Boolean(updating)} className="flex items-center gap-1 theme-link disabled:opacity-50"><RotateCcw className="h-3 w-3" /> Restore previous</button>}</div></div>; })}

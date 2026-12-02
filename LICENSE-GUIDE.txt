@@ -1,0 +1,31 @@
+ND IMAGE CONVERTER — LICENSING GUIDE
+
+ENGLISH
+
+Owner-authored application code is distributed under the GNU General Public
+License, version 3 only (GPL-3.0-only). The authoritative terms are in
+LICENSE. LICENSE-VI.txt is an unofficial Vietnamese reference and has no legal
+force. The license does not change the independent terms of bundled engines
+and libraries.
+
+Before redistributing an installer:
+
+- include LICENSE and the third-party notices;
+- preserve each upstream copyright and license notice;
+- keep the exact runtime provenance and checksums for bundled engines;
+- provide corresponding source or a valid written offer where an upstream
+  license requires it;
+- do not describe an unsigned package as signed or notarized;
+- do not remove the GPL notices from an installer or application bundle.
+
+VIỆT NAM
+
+Mã nguồn do chủ dự án viết được phân phối theo Giấy phép Công cộng GNU phiên
+bản 3 duy nhất (GPL-3.0-only). Điều khoản có giá trị pháp lý nằm trong
+LICENSE. LICENSE-VI.txt chỉ là tài liệu tham khảo tiếng Việt không chính thức.
+Giấy phép riêng của các engine và thư viện đi kèm vẫn được giữ nguyên.
+
+Trước khi phân phối lại installer, hãy kèm LICENSE và thông báo bên thứ ba,
+giữ nguyên bản quyền/giấy phép upstream, lưu provenance và checksum runtime,
+cung cấp mã nguồn tương ứng hoặc đề nghị bằng văn bản khi giấy phép yêu cầu,
+và không gọi gói chưa ký/notarize là gói đã ký.

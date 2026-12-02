@@ -73,3 +73,14 @@ export const snapToFrame = (value: number, fps: number | undefined, duration: nu
 
 export const isValidSelection = (inPoint: number, outPoint: number, duration: number) =>
   Number.isFinite(inPoint) && Number.isFinite(outPoint) && inPoint >= 0 && outPoint <= duration && outPoint > inPoint;
+
+/** Marker edits may temporarily collapse the selection; queue validation remains strict. */
+export const moveInMarker = (value: number, outPoint: number, duration: number) => {
+  const next = clampTime(value, duration);
+  return { inPoint: next, outPoint: Math.max(next, clampTime(outPoint, duration)) };
+};
+
+export const moveOutMarker = (inPoint: number, value: number, duration: number) => {
+  const next = clampTime(value, duration);
+  return { inPoint: Math.min(clampTime(inPoint, duration), next), outPoint: next };
+};

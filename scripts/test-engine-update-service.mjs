@@ -8,6 +8,7 @@ import {
   isEngineUpdateDismissed,
   readEngineUpdateCheckState,
   resetInFlightEngineUpdateCheck,
+  reconcileEngineUpdateResult,
   startEngineUpdateAutoCheck,
 } from '../src/components/settings/engineUpdateService.ts';
 
@@ -94,4 +95,20 @@ test('dismissal is scoped to the verified manifest revision and engine version',
   dismissEngineUpdate(7, asset, values);
   assert.equal(isEngineUpdateDismissed(7, asset, values), true);
   assert.equal(isEngineUpdateDismissed(8, asset, values), false);
+});
+
+test('reconciliation suppresses equal, older and unknown runtime versions', () => {
+  const base = {
+    state: 'updateAvailable', manifestRevision: 9, message: 'ready',
+    updates: [
+      { engine: 'yt-dlp', version: '2026.11.21.232659' },
+      { engine: 'gallery-dl', version: '1.32.19' },
+      { engine: 'ffmpeg', version: '9.1' },
+    ],
+    installedVersions: { 'yt-dlp': '2026.11.21.232659', 'gallery-dl': '1.40.0' },
+  };
+  const reconciled = reconcileEngineUpdateResult(base);
+  assert.equal(reconciled.state, 'upToDate');
+  assert.deepEqual(reconciled.updates, []);
+  assert.equal(reconcileEngineUpdateResult({ ...base, installedVersions: { 'yt-dlp': '2026.1' } }).updates.length, 1);
 });

@@ -2,9 +2,9 @@
 
 **Blazing-fast, privacy-first, offline batch image converter & optimizer for desktop.**
 
-![Version](https://img.shields.io/badge/version-0.9.0-blue.svg)
+![Version](https://img.shields.io/badge/version-0.9.2-blue.svg)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
+![License](https://img.shields.io/badge/license-GPL--3.0--only-green.svg)
 ![Built With](https://img.shields.io/badge/built%20with-Tauri%202%20%7C%20Rust%20%7C%20React-orange.svg)
 
 ---
@@ -13,9 +13,11 @@
   <img src="app-icon.png" alt="ND Image Converter" width="28%">
 </p>
 
+**[English](README.md) · [Tiếng Việt](README.vi.md)**
+
 <p align="center">
-  <a href="https://duongtruongdp.net/NDImgConverter_download">
-    <img src="https://img.shields.io/badge/Download-v0.9.0%20Pre--release-2563eb?style=for-the-badge&logo=github&logoColor=white" alt="Download v0.9.0 pre-release" />
+  <a href="https://github.com/duongtruongdp/ND-ImgConverter/releases">
+    <img src="https://img.shields.io/badge/Download-v0.9.2%20RC-2563eb?style=for-the-badge&logo=github&logoColor=white" alt="Download the v0.9.2 release candidate" />
   </a>
 </p>
 
@@ -23,7 +25,7 @@
 
 ## ⚡ Quick Download & Install
 
-No terminal or programming tools required. v0.9.0 is currently a pre-release; use the verified GitHub assets below while the stable download page is being deployed:
+No terminal or programming tools required. v0.9.2 is being prepared as a release candidate. Use the verified GitHub Releases page for the currently published installer while the next release awaits approval:
 
 | Platform | Installer | Architecture | Download Link |
 | :--- | :--- | :--- | :--- |
@@ -31,7 +33,7 @@ No terminal or programming tools required. v0.9.0 is currently a pre-release; us
 | **macOS** | `.dmg` | Intel | [Download for Mac](https://github.com/duongtruongdp/ND-ImgConverter/releases/download/v0.9.0/ND-Image-Converter_0.9.0_macos-x64.dmg) |
 | **Windows** | `.exe` | x64 (64-bit) | [Download for Windows](https://github.com/duongtruongdp/ND-ImgConverter/releases/download/v0.9.0/ND-Image-Converter_0.9.0_windows-x64-setup.exe) |
 
-The packaged page at `https://duongtruongdp.net/NDImgConverter_download` recommends a likely match when the browser can identify the operating system, while always keeping manual choices available. It still needs hosting-admin deployment; until then, use the GitHub assets above. Linux installers are not advertised until a verified Linux package is built for this release.
+The downloadable release assets include platform installers, checksums, license files and third-party notices. Linux installers are not advertised until a verified Linux package is built for a release.
 
 ### First-Time Launch Instructions
 
@@ -102,6 +104,63 @@ Built with **Tauri 2**, **React**, and a multi-threaded **Rust processing engine
 * **Icons:** [Lucide React](https://lucide.dev/)
 
 The optional YouTube PO Token integration packages the provider's GPLv3 plugin and standalone Rust binary in release builds. See the provider's [license and source](https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs) for attribution and redistribution terms.
+
+## 🖼 Screenshots
+
+The release marketing set is kept under [`Marketing/v0.9.2`](Marketing/v0.9.2).
+It is captured from the final packaged app in both Light and Dark mode; no
+mockups or generated application screenshots are used. The set covers Batch
+Convert, Watch Folder, Video to GIF, Video Convert, Grab Stills, Universal
+Downloader, and About & Update Center.
+
+## Workflows
+
+- **Batch Convert:** choose files or a folder, set format/quality/resize and
+  start a local batch. Existing files are not silently overwritten.
+- **Watch Folder:** choose a watched input folder and a conversion profile;
+  new supported files are processed locally while the watcher is enabled.
+- **Video to GIF:** open a video, drag or set In/Out, use `I`/`O`, add several
+  immutable clips to the queue, then render them with FFmpeg.
+- **Video Convert:** choose a supported container/codec and audio policy, then
+  export through the bundled FFmpeg runtime.
+- **Grab Stills:** use the custom Play/Pause, seek bar and Previous/Next frame
+  controls, then export the selected timestamp as JPEG, PNG or WEBP.
+- **Universal Downloader:** paste authorized public URLs, analyze formats and
+  start an explicit download. Network access is used only for this workflow.
+
+## Updates: app vs media engines
+
+**App Updates** checks GitHub Releases and offers a user-initiated raw DMG or
+EXE for the current OS and architecture. **Media Engine Updates** uses a
+separately signed manifest, verifies the artifact, activates it atomically and
+offers Restore Previous. Updates never silently install executables.
+
+## Shortcuts
+
+- Converter: `⌘/Ctrl+O` open files, `⌘/Ctrl+Enter` start, `⌘/Ctrl+Backspace`
+  clear.
+- Video to GIF: `1`/`2` zoom, `Shift+1` fit, `I`/`O` set markers, arrows step,
+  `Space` play/pause, `Enter` add a clip.
+- Grab Stills: Left/Right step timestamps and Space toggles playback when a
+  text control is not being edited.
+
+## System requirements and privacy
+
+Release packages target macOS Apple Silicon, macOS Intel and Windows x64.
+Conversion and engine health checks run locally. The app contacts GitHub for
+optional app-update checks and contacts the configured signed engine feed only
+for explicit engine checks/downloads. Downloader requests go to the URL and
+services selected by the user. Credentials and browser cookies are opt-in and
+are not included in release logs.
+
+## Contributing and support
+
+See [AGENTS.md](AGENTS.md), open an issue on the
+[GitHub repository](https://github.com/duongtruongdp/ND-ImgConverter), or send
+feedback via [Facebook](https://www.facebook.com/nhatduong.truongnguyen).
+The author welcomes contributions, attribution, feedback and contact from
+people who modify or build upon ND Image Converter. This is a voluntary
+request and does not add restrictions to rights granted by GPLv3.
 
 ---
 
@@ -176,4 +235,9 @@ ND Image Converter is free and privacy-first. Core image/video conversion runs l
 
 
 ## 📄 License
-This project is licensed under the MIT License - see the LICENSE file for details.
+This project is licensed under GPL-3.0-only. Read the authoritative [LICENSE](LICENSE),
+the [Vietnamese reference](LICENSE-VI.txt), the [licensing guide](LICENSE-GUIDE.txt),
+and [third-party notices](THIRD-PARTY-NOTICES.txt).
+
+Created by **Trương Nguyễn Nhật Dương**. Support and feedback:
+https://www.facebook.com/nhatduong.truongnguyen

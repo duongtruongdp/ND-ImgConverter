@@ -2,6 +2,8 @@
   "name": "nd-image-converter",
   "private": true,
   "version": "0.9.2",
+  "license": "GPL-3.0-only",
+  "author": "Trương Nguyễn Nhật Dương",
   "type": "module",
   "scripts": {
     "dev": "vite",

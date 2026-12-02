@@ -89,6 +89,19 @@ test('selects only the exact trusted installer for the native target', () => {
   assert.equal(isTrustedReleasePageUrl('https://github.com/duongtruongdp/ND-ImgConverter/releases'), true);
 });
 
+test('release ZIPs and documentation do not change raw installer selection', () => {
+  const update = resolveReleaseUpdate([release('v0.9.2', {
+    assets: [
+      asset('ND-Image-Converter_0.9.2_MacOS.zip'),
+      asset('ND-Image-Converter_0.9.2_MacOS-Intel.zip'),
+      asset('ND-Image-Converter_0.9.2_macos-arm64.dmg'),
+      asset('LICENSE'),
+      asset('SHA256SUMS.txt'),
+    ],
+  })], '0.9.1', 'macos-arm64', 'stable');
+  assert.equal(update?.installer?.name, 'ND-Image-Converter_0.9.2_macos-arm64.dmg');
+});
+
 test('missing architecture installer remains an update with a safe fallback', () => {
   const update = resolveReleaseUpdate([release('v0.9.1', { assets: [asset('SHA256SUMS.txt')] })], '0.8.4', 'macos-arm64', 'stable');
   assert.equal(update?.installer, null);

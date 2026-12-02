@@ -702,11 +702,11 @@ export default function App() {
               <div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center"><Sparkles className="w-5 h-5 text-white" /></div><div><h2 id="about-title" className="theme-text-primary text-sm font-semibold">ND Image Converter</h2><p className="theme-text-secondary text-xs mt-1">Version v{appVersion}</p></div></div>
               <button ref={aboutCloseButtonRef} type="button" onClick={() => setIsAboutOpen(false)} className="theme-text-muted hover:theme-text-primary p-1" aria-label="Close About dialog">×</button>
             </div>
-            <div id="about-description" className="theme-text-secondary mt-5 space-y-2 text-xs"><p>Offline image and video conversion for creators and developers.</p><p>Developed by Trương Nguyễn Nhật Dương</p><p>License: MIT</p></div>
+            <div id="about-description" className="theme-text-secondary mt-5 space-y-2 text-xs"><p>Free and open-source media toolkit for creators.</p><p>Developed by Trương Nguyễn Nhật Dương</p><p>GNU GPL v3.0 (GPL-3.0-only) · FFmpeg, FFprobe, yt-dlp, gallery-dl and bgutil-pot notices included.</p></div>
             <AppUpdatePanel installedVersion={appVersion} />
-            <RuntimeDiagnostics />
             <MediaEngines />
-            <div className="mt-5 flex gap-2"><button type="button" onClick={() => void openRepository()} className="app-primary-action rounded-lg px-3 py-2 text-xs">Repository</button><button type="button" onClick={() => setIsAboutOpen(false)} className="app-secondary-action rounded-lg px-3 py-2 text-xs theme-text-secondary">Close</button></div>
+            <RuntimeDiagnostics />
+            <div className="mt-5 flex flex-wrap gap-2"><button type="button" onClick={() => void openRepository()} className="app-primary-action rounded-lg px-3 py-2 text-xs">Source Code</button><button type="button" onClick={() => void openUrl('https://www.gnu.org/licenses/gpl-3.0.en.html')} className="app-secondary-action rounded-lg px-3 py-2 text-xs theme-text-secondary">License</button><button type="button" onClick={() => void openUrl(`${REPOSITORY_URL}/blob/main/THIRD-PARTY-NOTICES.txt`)} className="app-secondary-action rounded-lg px-3 py-2 text-xs theme-text-secondary">Open Source &amp; Credits</button><button type="button" onClick={() => void openUrl('https://www.facebook.com/nhatduong.truongnguyen')} className="app-secondary-action rounded-lg px-3 py-2 text-xs theme-text-secondary">Support &amp; Feedback</button><button type="button" onClick={() => setIsAboutOpen(false)} className="app-secondary-action rounded-lg px-3 py-2 text-xs theme-text-secondary">Close</button></div>
             {aboutError && <p className="theme-error mt-3 text-xs break-words">{aboutError}</p>}
           </section>
         </div>

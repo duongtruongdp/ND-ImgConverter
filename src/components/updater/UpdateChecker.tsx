@@ -16,6 +16,7 @@ import {
   writeAppUpdateChannel,
   type AppUpdateCheckState,
 } from './appUpdateService';
+import { Dropdown } from '../ui/Dropdown';
 
 const RELEASES_PAGE = 'https://github.com/duongtruongdp/ND-ImgConverter/releases';
 const nativeTarget = async (): Promise<AppUpdateTarget> => {
@@ -116,10 +117,7 @@ export const AppUpdatePanel = ({ installedVersion }: UpdatePanelProps) => {
     </div>
     <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px]">
       <label className="theme-text-secondary" htmlFor="app-update-channel">Update channel</label>
-      <select id="app-update-channel" value={channel} onChange={(event) => changeChannel(event.target.value as AppUpdateChannel)} className="theme-surface-control rounded-lg border px-2 py-1.5 text-[11px]">
-        <option value="stable">Stable</option>
-        <option value="beta">Beta</option>
-      </select>
+      <Dropdown id="app-update-channel" label="Update channel" value={channel} onChange={changeChannel} options={[{ value: 'stable', label: 'Stable' }, { value: 'beta', label: 'Beta' }]} />
       <span className="theme-text-muted">Stable is recommended.</span>
     </div>
     <p className={`mt-3 rounded-lg px-2.5 py-2 text-[11px] ${error ? 'theme-error bg-red-500/5' : 'theme-text-muted bg-blue-500/5'}`}>

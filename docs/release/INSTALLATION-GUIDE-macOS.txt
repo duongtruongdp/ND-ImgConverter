@@ -1,0 +1,27 @@
+ND IMAGE CONVERTER v0.9.2 — macOS INSTALLATION / CÀI ĐẶT macOS
+
+ENGLISH
+1. Extract the ZIP and verify the checksum from SHA256SUMS.txt.
+2. Open the DMG and drag ND Image Converter to /Applications.
+3. If macOS shows an unidentified-developer warning, verify the official
+   download and checksum first, then use System Settings → Privacy & Security
+   → Open Anyway when available.
+4. Terminal alternative, only for this verified application:
+   xattr -dr com.apple.quarantine "/Applications/ND Image Converter.app"
+   This removes quarantine from this app only. Do not disable Gatekeeper
+   globally and do not use sudo by default.
+
+TIẾNG VIỆT
+1. Giải nén ZIP và kiểm tra checksum trong SHA256SUMS.txt.
+2. Mở DMG rồi kéo ND Image Converter vào /Applications.
+3. Nếu macOS cảnh báo nhà phát triển chưa được nhận diện, hãy kiểm tra nguồn
+   tải và checksum trước, sau đó dùng System Settings → Privacy & Security →
+   Open Anyway nếu tùy chọn này xuất hiện.
+4. Có thể dùng Terminal cho đúng ứng dụng đã xác minh:
+   xattr -dr com.apple.quarantine "/Applications/ND Image Converter.app"
+   Lệnh này chỉ bỏ quarantine của ứng dụng này. Không tắt Gatekeeper toàn hệ
+   thống và không cần dùng sudo theo mặc định.
+
+Support / Hỗ trợ: https://www.facebook.com/nhatduong.truongnguyen
+License and notices / License và notices: LICENSE, LICENSE-VI.txt,
+LICENSE-GUIDE.txt, THIRD-PARTY-NOTICES.txt.

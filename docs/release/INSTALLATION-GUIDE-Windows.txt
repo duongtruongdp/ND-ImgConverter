@@ -1,0 +1,25 @@
+ND IMAGE CONVERTER v0.9.2 — WINDOWS INSTALLATION / CÀI ĐẶT WINDOWS
+
+ENGLISH
+1. Extract the ZIP and verify the checksum from SHA256SUMS.txt.
+2. Run the Windows x64 setup file and follow the installer steps.
+3. Grant administrator permission only when Windows requests it.
+4. If SmartScreen shows a warning, choose More info → Run anyway only after
+   verifying the official download, checksum and publisher. Do not disable
+   SmartScreen or Windows Defender globally.
+
+TIẾNG VIỆT
+1. Giải nén ZIP và kiểm tra checksum trong SHA256SUMS.txt.
+2. Chạy file cài đặt Windows x64 và làm theo hướng dẫn.
+3. Chỉ cấp quyền administrator khi Windows yêu cầu.
+4. Nếu SmartScreen cảnh báo, chỉ chọn More info → Run anyway sau khi đã kiểm
+   tra nguồn tải chính thức, checksum và publisher. Không tắt SmartScreen hay
+   Windows Defender trên toàn hệ thống.
+
+The app includes approved media engines; no separate FFmpeg, yt-dlp or
+gallery-dl installation is required. / Ứng dụng đã kèm các media engine được
+phê duyệt; không cần cài riêng FFmpeg, yt-dlp hoặc gallery-dl.
+
+Support / Hỗ trợ: https://www.facebook.com/nhatduong.truongnguyen
+License and notices / License và notices: LICENSE, LICENSE-VI.txt,
+LICENSE-GUIDE.txt, THIRD-PARTY-NOTICES.txt.

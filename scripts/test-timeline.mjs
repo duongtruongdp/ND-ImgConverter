@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   fitTimeline,
   isValidSelection,
+  moveInMarker,
+  moveOutMarker,
   panTimeline,
   percentForTime,
   snapToFrame,
@@ -52,4 +54,11 @@ test('frame snapping and selection validation are deterministic', () => {
   assert.equal(isValidSelection(10, 13, 900), true);
   assert.equal(isValidSelection(13, 13, 900), false);
   assert.equal(isValidSelection(-1, 4, 900), false);
+});
+
+test('sequential marker edits move the opposite marker instead of clamping the new edit', () => {
+  assert.deepEqual(moveInMarker(8, 5, 10), { inPoint: 8, outPoint: 8 });
+  assert.deepEqual(moveOutMarker(8, 5, 10), { inPoint: 5, outPoint: 5 });
+  assert.deepEqual(moveInMarker(3, 5, 10), { inPoint: 3, outPoint: 5 });
+  assert.deepEqual(moveOutMarker(3, 5, 10), { inPoint: 3, outPoint: 5 });
 });

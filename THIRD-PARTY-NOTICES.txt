@@ -1,0 +1,39 @@
+ND IMAGE CONVERTER — THIRD-PARTY NOTICES
+
+This file records the bundled media-runtime inventory. It is an attribution
+and redistribution guide, not legal advice. Preserve the upstream notices and
+corresponding source obligations for every platform artifact.
+
+FFmpeg / FFprobe 9.0.2
+- Source/build: https://ffmpeg.martin-riedl.de/
+- Upstream: https://ffmpeg.org/download.html
+- The approved builds report GPL-enabled configuration. The exact build flags,
+  dependency licenses, source offer and build records must travel with the
+  release. See src-tauri/resources/FFMPEG-NOTICES.txt.
+
+yt-dlp 2026.08.27.231323
+- Source: https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/tag/2026.08.27.231323
+- Upstream identifies yt-dlp as Unlicense software and bundles components
+  with their own ISC/MIT and other notices. Keep the upstream notice bundle,
+  checksum record and source references with each release.
+
+gallery-dl 1.32.19
+- Source: https://codeberg.org/mikf/gallery-dl/releases/tag/v1.32.19
+- License: GPL-2.0-only. Preserve the source/build provenance and dependency
+  notices for the controlled PyInstaller artifact. See
+  src-tauri/resources/GALLERY-DL-NOTICES.txt.
+
+bgutil-ytdlp-pot-provider-rs 0.8.1
+- Source: https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/tag/v0.8.1
+- License: GPL-3.0-or-later. Preserve the corresponding source and dependency
+  notices for the provider binary and plugin.
+
+Application resources
+- The detailed runtime records remain in src-tauri/resources/ and
+  scripts/runtime-sources.json.
+- Do not treat a globally installed engine as part of a release.
+- The application resolver uses bundled engines first and only permits system
+  fallbacks in development or explicit advanced mode.
+
+For the authoritative legal terms of this application, see LICENSE. For an
+unofficial Vietnamese reference, see LICENSE-VI.txt.

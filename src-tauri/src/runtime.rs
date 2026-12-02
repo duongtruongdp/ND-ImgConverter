@@ -242,12 +242,31 @@ pub(crate) fn diagnostics() -> Vec<RuntimeDiagnostic> {
         BinaryKind::BgutilPot,
     ]
     .into_iter()
-    .map(diagnose)
+    // A cold bundled health check can be slow (especially a Python-packed
+    // downloader). Run independent engines concurrently while keeping the
+    // existing per-process timeout and shared result cache.
+    .map(|kind| thread::spawn(move || diagnose(kind)))
+    .map(|worker| worker.join().unwrap_or_else(|_| diagnostic_worker_failure()))
     .collect::<Vec<_>>();
     if let Ok(mut value) = cache.lock() {
         *value = Some((Instant::now(), items.clone()));
     }
     items
+}
+
+fn diagnostic_worker_failure() -> RuntimeDiagnostic {
+    RuntimeDiagnostic {
+        key: "runtime".into(),
+        label: "Runtime diagnostics".into(),
+        status: "healthCheckFailed".into(),
+        source: "unavailable".into(),
+        path: None,
+        version: None,
+        architecture: env::consts::ARCH.into(),
+        detail: Some("diagnostic worker failed unexpectedly".into()),
+        capabilities: Vec::new(),
+        candidates: Vec::new(),
+    }
 }
 
 fn resolve(kind: BinaryKind) -> Result<ResolvedBinary, ResolveFailure> {
@@ -379,6 +398,8 @@ fn resolve(kind: BinaryKind) -> Result<ResolvedBinary, ResolveFailure> {
         }
     }
 
+    failures.sort();
+    failures.dedup();
     let detail = if failures.is_empty() {
         "no bundled executable was found".to_string()
     } else {

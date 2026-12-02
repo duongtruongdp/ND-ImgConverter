@@ -43,6 +43,42 @@
   --accent-text: #ffffff;
 }
 
+/* Shared readability tokens: keep layouts compact without scaling the UI. */
+.app-shell {
+  --app-body-size: 0.875rem;
+  --app-secondary-size: 0.8125rem;
+  --app-control-size: 0.875rem;
+  font-size: var(--app-body-size);
+}
+
+.app-shell h2 {
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+.app-shell h3 {
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.app-shell [class~="text-xs"],
+.app-shell [class*="text-[11px]"] {
+  font-size: var(--app-secondary-size);
+  line-height: 1.25rem;
+}
+
+.app-shell button,
+.app-shell input,
+.app-shell select,
+.app-shell textarea {
+  font-size: var(--app-control-size);
+}
+
+.app-shell button.text-\[11px\],
+.app-shell button.text-xs {
+  font-size: var(--app-secondary-size);
+}
+
 /* All solid accent surfaces use the same high-contrast foreground. */
 [class~="bg-blue-600"] {
   color: var(--accent-text);

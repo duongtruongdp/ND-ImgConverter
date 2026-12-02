@@ -1108,7 +1108,10 @@ pub(crate) async fn check_updates() -> UpdateCheckResult {
                     .map(|version| {
                         compare_versions(&asset.version, version) == std::cmp::Ordering::Greater
                     })
-                    .unwrap_or(true)
+                    // An unknown active version is not evidence that the feed is newer.
+                    // Keep the updater fail-closed until the runtime inventory can report
+                    // an authoritative version.
+                    .unwrap_or(false)
         })
         .cloned()
         .collect();
