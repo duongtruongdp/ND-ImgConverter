@@ -394,6 +394,20 @@ fn configured_manifest_url() -> Option<String> {
         })
 }
 
+fn configured_build_identity() -> Option<String> {
+    option_env!("ND_ENGINE_UPDATE_BUILD_IDENTITY")
+        .map(str::to_string)
+        .or_else(|| {
+            if cfg!(debug_assertions) {
+                std::env::var("ND_ENGINE_UPDATE_BUILD_IDENTITY").ok()
+            } else {
+                None
+            }
+        })
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| matches!(value.as_str(), "staging" | "production"))
+}
+
 fn configured_manifest_host() -> Option<String> {
     option_env!("ND_ENGINE_UPDATE_HOST")
         .map(str::to_string)
@@ -414,6 +428,73 @@ fn local_manifest_path() -> Option<std::ffi::OsString> {
     } else {
         None
     }
+}
+
+fn trust_configuration_ready() -> bool {
+    if !trusted_manifest_enabled() {
+        return false;
+    }
+
+    let Some(identity) = configured_build_identity() else {
+        return false;
+    };
+    let Some(channel) = configured_channel() else {
+        return false;
+    };
+    if !build_identity_matches_channel(&identity, &channel) {
+        return false;
+    }
+
+    let Some(public_key) = option_env!("ND_ENGINE_UPDATE_PUBLIC_KEY")
+        .map(str::to_string)
+        .or_else(|| {
+            if cfg!(debug_assertions) {
+                std::env::var("ND_ENGINE_UPDATE_PUBLIC_KEY").ok()
+            } else {
+                None
+            }
+        })
+    else {
+        return false;
+    };
+    if decode_public_key(&public_key).is_err() {
+        return false;
+    }
+
+    let key_id = option_env!("ND_ENGINE_UPDATE_KEY_ID")
+        .map(str::to_string)
+        .or_else(|| {
+            if cfg!(debug_assertions) {
+                std::env::var("ND_ENGINE_UPDATE_KEY_ID").ok()
+            } else {
+                None
+            }
+        })
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if key_id.is_none() {
+        return false;
+    }
+
+    if local_manifest_path().is_some() {
+        return true;
+    }
+
+    let Some(url) = configured_manifest_url() else {
+        return false;
+    };
+    let Some(host) = configured_manifest_host() else {
+        return false;
+    };
+    let Ok(parsed) = reqwest::Url::parse(&url) else {
+        return false;
+    };
+    parsed.scheme() == "https"
+        && parsed.host_str().is_some_and(|value| value.eq_ignore_ascii_case(&host))
+}
+
+fn build_identity_matches_channel(identity: &str, channel: &str) -> bool {
+    matches!((identity, channel), ("staging", "staging") | ("production", "production"))
 }
 
 async fn fetch_manifest_bytes() -> Result<Vec<u8>, String> {
@@ -617,11 +698,7 @@ fn trusted_manifest_enabled() -> bool {
             Ok("1") | Ok("true") | Ok("yes")
         );
     }
-    let identity_configured = matches!(
-        option_env!("ND_ENGINE_UPDATE_BUILD_IDENTITY"),
-        Some("staging") | Some("production")
-    );
-    identity_configured && matches!(
+    configured_build_identity().is_some() && matches!(
         option_env!("ND_ENGINE_UPDATE_ENABLE"),
         Some("1") | Some("true") | Some("yes")
     )
@@ -726,8 +803,8 @@ fn decode_public_key(value: &str) -> Result<[u8; 32], String> {
 }
 
 fn verify_manifest(manifest: &EngineUpdateManifest) -> Result<(), String> {
-    if !trusted_manifest_enabled() {
-        return Err("verified engine updates are disabled by default".into());
+    if !trust_configuration_ready() {
+        return Err("verified engine updates are not fully configured for this build".into());
     }
     if manifest.schema_version != MANIFEST_SCHEMA {
         return Err("unsupported update manifest schema".into());
@@ -921,14 +998,13 @@ pub(crate) fn seed_bundled_baseline(engine: &str) -> Result<EngineStatus, String
 
 pub(crate) async fn check_updates() -> UpdateCheckResult {
     let checked_at = Some(now_string());
-    if !trusted_manifest_enabled() {
+    if !trust_configuration_ready() {
         return UpdateCheckResult {
             state: "notConfigured".into(),
             checked_at,
             manifest_revision: None,
             installed_versions: BTreeMap::new(),
-            message: "Verified engine updates are not configured yet."
-                .into(),
+            message: "Verified engine updates are not configured for this build yet.".into(),
             updates: Vec::new(),
         };
     }
@@ -1351,6 +1427,14 @@ mod tests {
         assert!(manifest_revision_is_older(41, 42));
         assert!(!manifest_revision_is_older(42, 42));
         assert!(!manifest_revision_is_older(43, 42));
+    }
+
+    #[test]
+    fn production_and_staging_trust_profiles_are_isolated() {
+        assert!(build_identity_matches_channel("production", "production"));
+        assert!(build_identity_matches_channel("staging", "staging"));
+        assert!(!build_identity_matches_channel("production", "staging"));
+        assert!(!build_identity_matches_channel("staging", "production"));
     }
 
     #[test]

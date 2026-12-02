@@ -24,7 +24,10 @@ export const buildUnsignedManifest = ({ artifactDir, target, baseUrl, channel = 
   for (const [engine, sourceKey] of ENGINE_FILES) {
     const sourceRecord = source[sourceKey];
     if (!sourceRecord?.version) throw new Error(`${target} has no approved ${engine} version`);
-    const fileName = process.platform === 'win32' && engine !== 'ffmpeg' && engine !== 'ffprobe' ? `${engine}.exe` : `${engine}`;
+    // The manifest target, not the publisher host, determines the packaged
+    // executable name. This keeps cross-target preparation deterministic when
+    // a macOS runner prepares a Windows candidate (and vice versa).
+    const fileName = platform === 'windows' ? `${engine}.exe` : engine;
     const filePath = join(artifactDir, fileName);
     if (!existsSync(filePath)) throw new Error(`approved artifact is missing: ${filePath}`);
     const bytes = readFileSync(filePath);
