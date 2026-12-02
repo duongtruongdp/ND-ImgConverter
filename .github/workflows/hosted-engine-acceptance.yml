@@ -7,13 +7,13 @@ permissions:
   contents: read
 
 env:
-  ND_ENGINE_UPDATE_BUILD_IDENTITY: staging
+  ND_ENGINE_UPDATE_BUILD_IDENTITY: production
   ND_ENGINE_UPDATE_ENABLE: "1"
-  ND_ENGINE_UPDATE_CHANNEL: staging
-  ND_ENGINE_UPDATE_KEY_ID: nd-media-staging-1
-  ND_ENGINE_UPDATE_PUBLIC_KEY: MCowBQYDK2VwAyEAs+nnfd69K7lsW9w3ZgYqr3kgH0IkV07wZ+tX57Y/EkU=
+  ND_ENGINE_UPDATE_CHANNEL: production
+  ND_ENGINE_UPDATE_KEY_ID: nd-media-production-1
+  ND_ENGINE_UPDATE_PUBLIC_KEY: MCowBQYDK2VwAyEAa6o+lK1+sVWGcrWea5S+B5vtPrgNltoiHE88sbxAANc=
   ND_ENGINE_UPDATE_HOST: raw.githubusercontent.com
-  ND_ENGINE_UPDATE_MANIFEST_URL: https://raw.githubusercontent.com/duongtruongdp/ND-ImgConverter-Engine-Feed/refs/heads/main/manifests/staging/manifest.json
+  ND_ENGINE_UPDATE_MANIFEST_URL: https://raw.githubusercontent.com/duongtruongdp/ND-ImgConverter-Engine-Feed/refs/heads/main/manifests/production/manifest.json
 
 jobs:
   native-acceptance:
@@ -209,7 +209,7 @@ jobs:
         shell: bash
         run: node -e "const fs=require('fs'); const file='src-tauri/tauri.conf.json'; const config=JSON.parse(fs.readFileSync(file,'utf8')); const item='binaries/runtime-manifest.json'; config.bundle.resources=[...(config.bundle.resources||[]),...(!config.bundle.resources?.includes(item)&&fs.existsSync(item)?[item]:[])]; fs.writeFileSync(file, JSON.stringify(config,null,2)+'\\n');"
 
-      - name: Build staging-enabled native app
+      - name: Build production-enabled native app
         env:
           LCMS2_STATIC: '1'
         run: npm run tauri build -- ${{ matrix.tauri_args }}
@@ -294,7 +294,7 @@ jobs:
               const [file, engine] = process.argv.slice(1);
               const report = JSON.parse(fs.readFileSync(file, "utf8"));
               if (report.error) throw new Error(`${engine} lifecycle failed: ${report.error}`);
-              if (report.check?.state !== "updateAvailable" || report.check?.manifestRevision !== 3) throw new Error(`${engine} did not accept revision 3`);
+              if (report.check?.state !== "updateAvailable" || report.check?.manifestRevision !== 1) throw new Error(`${engine} did not accept production revision 1`);
               if (report.activated?.source !== "managed" || report.rolledBack?.rollbackAvailable === false) throw new Error(`${engine} activation/rollback state invalid`);
               if (String(report.mediaBeforeRollback).startsWith("not-run:") || String(report.mediaAfterRollback).startsWith("not-run:")) throw new Error(`${engine} media operation was not run`);
               console.log(JSON.stringify({engine, revision: report.check.manifestRevision, activated: report.activated.version, rolledBack: report.rolledBack.version, mediaBeforeRollback: report.mediaBeforeRollback, mediaAfterRollback: report.mediaAfterRollback}));
@@ -412,7 +412,7 @@ jobs:
             if ($run.ExitCode -ne 0) { throw "$engine lifecycle failed: $(Get-Content -Raw $probe)" }
             $report = Get-Content -Raw $probe | ConvertFrom-Json
             if ($null -ne $report.error) { throw "$engine lifecycle error: $($report.error)" }
-            if ($report.check.state -ne 'updateAvailable' -or $report.check.manifestRevision -ne 3) { throw "$engine did not accept revision 3" }
+            if ($report.check.state -ne 'updateAvailable' -or $report.check.manifestRevision -ne 1) { throw "$engine did not accept production revision 1" }
             if ($report.activated.source -ne 'managed' -or $report.mediaBeforeRollback.StartsWith('not-run:') -or $report.mediaAfterRollback.StartsWith('not-run:')) { throw "$engine activation/rollback/media acceptance failed" }
             Write-Host (ConvertTo-Json @{ engine=$engine; revision=$report.check.manifestRevision; activated=$report.activated.version; rolledBack=$report.rolledBack.version; mediaBeforeRollback=$report.mediaBeforeRollback; mediaAfterRollback=$report.mediaAfterRollback })
           }
