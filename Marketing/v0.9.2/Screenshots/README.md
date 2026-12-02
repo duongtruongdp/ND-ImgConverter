@@ -1,17 +1,33 @@
 # v0.9.2 screenshots
 
-This folder is reserved for screenshots captured from the real packaged app.
-Do not replace these with mockups or generated images.
+These assets were captured from the local release-profile ARM64 app, not from a
+mockup or browser approximation.
 
-Capture at least:
+- Build: `Local-Build/ND Image Converter.app`
+- Version: `0.9.2`
+- Capture size: the main collection is `2100 × 1400`; the HF2 About/Update Center
+  replacements are native Retina captures at `2324 × 1624` to preserve the final
+  dialog typography and Resources layout without stretching.
+- Fixture: synthetic `testsrc2` image/video files in a disposable `/tmp` folder
+- Capture date: 2026-12-03 (Asia/Ho_Chi_Minh)
 
-- `Light/01-converter.png` — Converter workspace with a representative local
-  image loaded.
-- `Light/02-video-gif.png` — compact timeline with In/Out and queue.
-- `Light/03-about-engines.png` — About, Media Engines and diagnostics.
-- `Dark/01-converter.png`, `Dark/02-video-gif.png`, `Dark/03-about-engines.png`
-  — the same states in Dark mode.
+Captured views (10/14):
 
-Use the final packaged v0.9.2 RC, remove personal paths and media names, and
-keep the screenshots limited to product UI. Screenshots are intentionally not
-fabricated in source control.
+- `Light/01-Batch-Convert.png` and `Dark/01-Batch-Convert.png` — three real
+  synthetic images loaded in the conversion queue.
+- `Light/03-Video-to-GIF.png` and `Dark/03-Video-to-GIF.png` — real synthetic
+  video, refined timeline, and two queued clips.
+- `Light/04-Video-Convert.png` and `Dark/04-Video-Convert.png` — real synthetic
+  video with conversion controls.
+- `Light/06-Universal-Downloader.png` and `Dark/06-Universal-Downloader.png` —
+  a public Python.org image analyzed by the real downloader, ready for selection.
+- `Light/07-Update-Center.png` and `Dark/07-Update-Center.png` — the final HF2
+  v0.9.2 About dialog with the refined Resources grid, scrollable content, and
+  dedicated Close footer.
+
+Not captured in this bounded session: Watch Folder and Grab Stills in both
+themes. Those two workspaces hit an unstable native folder/file chooser. No
+placeholder or fabricated screenshot is included for those states.
+
+Keep personal paths, credentials, private media, and unrelated desktop content
+out of any future capture. Do not replace these files with generated images.
