@@ -9,11 +9,11 @@ on:
       artifact_label:
         description: "Internal artifact label"
         required: true
-        default: "v0.9.1-rc"
+        default: "v0.9.2-rc"
       release_tag:
         description: "Exact tag to publish when the explicit publish gate is enabled"
         required: true
-        default: "v0.9.1"
+        default: "v0.9.2"
       publish_release:
         description: "Create a GitHub pre-release after all native jobs pass"
         required: true
@@ -237,6 +237,13 @@ jobs:
       - name: Build Tauri app and installer
         env:
           LCMS2_STATIC: '1'
+          ND_ENGINE_UPDATE_BUILD_IDENTITY: production
+          ND_ENGINE_UPDATE_ENABLE: '1'
+          ND_ENGINE_UPDATE_CHANNEL: production
+          ND_ENGINE_UPDATE_KEY_ID: nd-media-production-1
+          ND_ENGINE_UPDATE_PUBLIC_KEY: MCowBQYDK2VwAyEAa6o+lK1+sVWGcrWea5S+B5vtPrgNltoiHE88sbxAANc=
+          ND_ENGINE_UPDATE_HOST: raw.githubusercontent.com
+          ND_ENGINE_UPDATE_MANIFEST_URL: https://raw.githubusercontent.com/duongtruongdp/ND-ImgConverter-Engine-Feed/refs/heads/main/manifests/production/manifest.json
         run: npm run tauri build -- ${{ matrix.args }}
 
       - name: Build deterministic macOS DMG
