@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -19,7 +29,7 @@ const suffix = target.startsWith('aarch64') ? 'aarch64' : 'x64';
 const output = resolve(process.env.ND_DMG_OUTPUT || join(targetRoot, 'dmg', `ND Image Converter_${packageVersion}_${suffix}.dmg`));
 const background = join(root, 'src-tauri', 'icons', 'dmg-background.png');
 
-for (const [label, path] of [['app', app], ['bundle_dmg.sh', dmgScript], ['DMG background', background]]) {
+for (const [label, path] of [['app', app], ['DMG background', background]]) {
   if (!existsSync(path)) throw new Error(`Missing ${label}: ${path}`);
 }
 mkdirSync(join(output, '..'), { recursive: true });
@@ -30,20 +40,39 @@ if (existsSync(output)) {
   rmSync(output, { force: true });
 }
 
-const args = [
-  dmgScript,
-  '--skip-jenkins',
-  '--no-internet-enable',
-  '--volname', 'ND Image Converter',
-  '--background', background,
-  '--window-size', '660', '400',
-  '--icon-size', '128',
-  '--icon', 'ND Image Converter.app', '180', '200',
-  '--app-drop-link', '480', '200',
-  output,
-  app,
-];
-const result = spawnSync('bash', args, { stdio: 'inherit' });
+let result;
+if (existsSync(dmgScript)) {
+  const args = [
+    dmgScript,
+    '--skip-jenkins',
+    '--no-internet-enable',
+    '--volname', 'ND Image Converter',
+    '--background', background,
+    '--window-size', '660', '400',
+    '--icon-size', '128',
+    '--icon', 'ND Image Converter.app', '180', '200',
+    '--app-drop-link', '480', '200',
+    output,
+    app,
+  ];
+  result = spawnSync('bash', args, { stdio: 'inherit' });
+} else {
+  // `--bundles app` intentionally avoids Tauri's flaky built-in DMG step on
+  // some native runners. Keep the same app/drop-link layout with hdiutil when
+  // Tauri did not generate bundle_dmg.sh.
+  const staging = mkdtempSync(join(tmpdir(), 'nd-image-converter-dmg-'));
+  try {
+    cpSync(app, join(staging, 'ND Image Converter.app'), { recursive: true });
+    symlinkSync('/Applications', join(staging, 'Applications'), 'dir');
+    result = spawnSync(
+      'hdiutil',
+      ['create', '-quiet', '-volname', 'ND Image Converter', '-srcfolder', staging, '-ov', '-format', 'UDZO', output],
+      { stdio: 'inherit' },
+    );
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
 if (result.error || result.status !== 0) {
   throw new Error(`DMG creation failed: ${result.error?.message || result.status}`);
 }
