@@ -36,7 +36,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: "macos-latest"
+          # Pin the ARM64 build to the supported macOS 15 arm64 image. The
+          # moving macos-latest label now targets macOS 26 arm64 and can sit
+          # in the public-runner queue until the job is cancelled.
+          - platform: "macos-15"
             args: "--target aarch64-apple-darwin --bundles app"
             target: "aarch64-apple-darwin"
           - platform: "macos-15-intel"
