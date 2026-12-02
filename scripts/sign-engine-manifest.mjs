@@ -28,7 +28,9 @@ export const signManifest = (manifest, privateKeyPem, keyId) => {
   };
 };
 
-const isEncryptedKeyError = (error) => /bad decrypt|bad password|pass ?phrase|encrypted/i.test(`${error?.code || ''} ${error?.message || ''}`);
+const isEncryptedPrivateKeyPem = (privateKeyPem) => /-----BEGIN ENCRYPTED PRIVATE KEY-----/.test(privateKeyPem);
+
+const isEncryptedKeyError = (error) => /ERR_OSSL_CRYPTO_INTERRUPTED_OR_CANCELLED|bad decrypt|bad password|pass ?phrase|unable to get passphrase|encrypted/i.test(`${error?.code || ''} ${error?.message || ''}`);
 
 const readSecret = async (prompt) => {
   const input = process.stdin;
@@ -42,39 +44,45 @@ const readSecret = async (prompt) => {
   input.setRawMode(true);
   input.resume();
 
-  await new Promise((resolve, reject) => {
-    const onData = (chunk) => {
-      for (const character of chunk.toString('utf8')) {
-        if (character === '\u0003') {
-          cleanup();
-          reject(new Error('passphrase entry cancelled'));
-          return;
+  let onData;
+  try {
+    await new Promise((resolve, reject) => {
+      onData = (chunk) => {
+        for (const character of chunk.toString('utf8')) {
+          if (character === '\u0003' || character === '\u0004') {
+            reject(new Error('passphrase entry cancelled'));
+            return;
+          }
+          if (character === '\r' || character === '\n') {
+            resolve();
+            return;
+          }
+          if (character === '\u007f' || character === '\b') {
+            secret = secret.slice(0, -1);
+          } else {
+            secret += character;
+          }
         }
-        if (character === '\r' || character === '\n') {
-          cleanup();
-          resolve();
-          return;
-        }
-        if (character === '\u007f' || character === '\b') {
-          secret = secret.slice(0, -1);
-        } else {
-          secret += character;
-        }
-      }
-    };
-    const cleanup = () => {
-      input.off('data', onData);
-      input.setRawMode(previousRawMode ?? false);
-      input.pause();
-      process.stderr.write('\n');
-    };
-    input.on('data', onData);
-  });
-
-  return secret;
+      };
+      input.on('data', onData);
+    });
+    return secret;
+  } finally {
+    if (onData) input.off('data', onData);
+    input.setRawMode(previousRawMode ?? false);
+    input.pause();
+    process.stderr.write('\n');
+  }
 };
 
 const loadPrivateKeyForCli = async (privateKeyPem) => {
+  // Node/OpenSSL may fail before prompting for encrypted PKCS#8 PEM input,
+  // so identify the format before the first createPrivateKey call.
+  if (isEncryptedPrivateKeyPem(privateKeyPem)) {
+    const passphrase = await readSecret('Private-key passphrase: ');
+    return createPrivateKey({ key: privateKeyPem, format: 'pem', passphrase });
+  }
+
   try {
     return createPrivateKey(privateKeyPem);
   } catch (error) {
