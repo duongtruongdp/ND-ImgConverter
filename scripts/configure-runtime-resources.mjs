@@ -15,6 +15,9 @@ const resources = names
 resources.push('resources/FFMPEG-NOTICES.txt');
 if (existsSync(new URL('../src-tauri/resources/GALLERY-DL-NOTICES.txt', import.meta.url))) resources.push('resources/GALLERY-DL-NOTICES.txt');
 if (existsSync(new URL('../src-tauri/resources/MEDIA-ENGINE-NOTICES.txt', import.meta.url))) resources.push('resources/MEDIA-ENGINE-NOTICES.txt');
+for (const notice of ['YTDLP-NOTICES.txt', 'BGUTIL-POT-NOTICES.txt', 'ENGINE-SOURCE-ACCESS.txt', 'YTDLP-LICENSE.txt', 'YTDLP-THIRD-PARTY-LICENSES.txt', 'BGUTIL-GPL-3.0.txt']) {
+  if (existsSync(new URL(`../src-tauri/resources/${notice}`, import.meta.url))) resources.push(`resources/${notice}`);
+}
 if (existsSync(new URL('../src-tauri/binaries/gallery-dl-build.json', import.meta.url))) resources.push('binaries/gallery-dl-build.json');
 const manifest = 'binaries/runtime-manifest.json';
 if (existsSync(new URL(`../src-tauri/${manifest}`, import.meta.url))) resources.push(manifest);

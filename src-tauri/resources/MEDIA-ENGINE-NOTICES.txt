@@ -1,16 +1,20 @@
 ND Image Converter media engine notice index
 ============================================
 
-yt-dlp 2026.08.27.231323
+Bundled yt-dlp 2026.08.27.231323
 Source: https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/tag/2026.08.27.231323
+Managed production yt-dlp 2026.11.21.232659 is distributed separately through
+the signed production feed. Its exact upstream source revision and license
+bundle are recorded in YTDLP-NOTICES.txt and scripts/runtime-sources.json.
 The upstream release identifies the executable as Unlicense software and
-includes ISC/MIT and other third-party components. Preserve the upstream
-third-party license bundle with every published binary.
+includes ISC/MIT and other third-party components. Preserve the pinned
+upstream third-party license bundle with every published binary.
 
 bgutil-ytdlp-pot-provider-rs v0.8.1
 Source: https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/tag/v0.8.1
 GPL-3.0-or-later. Preserve the corresponding source/build information and
-license notices.
+license notices. See BGUTIL-POT-NOTICES.txt for the exact source and license
+hash.
 
 gallery-dl has a separate GPL-2.0-only notice in GALLERY-DL-NOTICES.txt.
 FFmpeg/FFprobe have a separate build notice in FFMPEG-NOTICES.txt.

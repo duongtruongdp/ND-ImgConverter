@@ -11,22 +11,36 @@ FFmpeg / FFprobe 9.0.2
   dependency licenses, source offer and build records must travel with the
   release. See src-tauri/resources/FFMPEG-NOTICES.txt.
 
-yt-dlp 2026.08.27.231323
+Bundled yt-dlp 2026.08.27.231323
 - Source: https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/tag/2026.08.27.231323
 - Upstream identifies yt-dlp as Unlicense software and bundles components
   with their own ISC/MIT and other notices. Keep the upstream notice bundle,
   checksum record and source references with each release.
 
-gallery-dl 1.32.19
+Managed yt-dlp 2026.11.21.232659
+- Production feed: https://raw.githubusercontent.com/duongtruongdp/ND-ImgConverter-Engine-Feed/refs/heads/main/manifests/production/manifest.json
+- Upstream source commit: https://github.com/yt-dlp/yt-dlp/commit/91361cca6ed4313d4ff5516cf150512da6209ba2
+- Preserve the immutable upstream LICENSE and THIRD_PARTY_LICENSES.txt files
+  referenced by src-tauri/resources/YTDLP-NOTICES.txt.
+
+Bundled gallery-dl 1.32.19
 - Source: https://codeberg.org/mikf/gallery-dl/releases/tag/v1.32.19
 - License: GPL-2.0-only. Preserve the source/build provenance and dependency
   notices for the controlled PyInstaller artifact. See
   src-tauri/resources/GALLERY-DL-NOTICES.txt.
 
+Managed gallery-dl 1.32.21
+- Production feed: https://raw.githubusercontent.com/duongtruongdp/ND-ImgConverter-Engine-Feed/refs/heads/main/manifests/production/manifest.json
+- Upstream source: https://codeberg.org/mikf/gallery-dl/releases/tag/v1.32.21
+- The source commit, archive hash and license reference are pinned in
+  scripts/runtime-sources.json.
+
 bgutil-ytdlp-pot-provider-rs 0.8.1
 - Source: https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/tag/v0.8.1
 - License: GPL-3.0-or-later. Preserve the corresponding source and dependency
   notices for the provider binary and plugin.
+- The exact v0.8.1 license/source references ship in
+  src-tauri/resources/BGUTIL-POT-NOTICES.txt.
 
 Application resources
 - The detailed runtime records remain in src-tauri/resources/ and

@@ -16,7 +16,9 @@ const targetInfo = (target) => {
   return { platform, architecture, source: sourceRecords.targets[target], parts };
 };
 
-export const buildUnsignedManifest = ({ artifactDir, target, baseUrl, channel = 'staging', manifestRevision = 1, publishedAt = Math.floor(Date.now() / 1000), expiresAt = publishedAt + 7 * 24 * 60 * 60, generatedAt = new Date().toISOString(), minAppVersion = packageVersion }) => {
+export const buildUnsignedManifest = ({ artifactDir, target, baseUrl, channel = 'staging', manifestRevision = 1, publishedAt = Math.floor(Date.now() / 1000), expiresAt, generatedAt = new Date().toISOString(), minAppVersion = packageVersion }) => {
+  const defaultValiditySeconds = channel === 'production' ? 30 * 24 * 60 * 60 : 7 * 24 * 60 * 60;
+  const effectiveExpiresAt = expiresAt ?? publishedAt + defaultValiditySeconds;
   if (!/^https:\/\/[^\s/]+/.test(baseUrl)) throw new Error('base URL must be HTTPS and include a host');
   const { platform, architecture, source } = targetInfo(target);
   if (!source) throw new Error(`no approved runtime source record exists for ${target}`);
@@ -49,7 +51,7 @@ export const buildUnsignedManifest = ({ artifactDir, target, baseUrl, channel = 
       fileName,
     });
   }
-  return { schemaVersion: 2, channel, manifestRevision, publishedAt, expiresAt, generatedAt, publisher: 'ND Image Converter release team', signature: null, assets };
+  return { schemaVersion: 2, channel, manifestRevision, publishedAt, expiresAt: effectiveExpiresAt, generatedAt, publisher: 'ND Image Converter release team', signature: null, assets };
 };
 
 if (process.argv[1]?.endsWith('prepare-engine-manifest.mjs')) {

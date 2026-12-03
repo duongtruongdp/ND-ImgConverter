@@ -38,3 +38,23 @@ test('engine manifest builder uses the target platform for executable suffixes',
     rmSync(artifactDir, { recursive: true, force: true });
   }
 });
+
+test('engine manifest builder uses a 30-day production window and preserves the 7-day staging default', () => {
+  const publishedAt = 1_800_000_000;
+  const production = buildUnsignedManifest({
+    artifactDir: 'src-tauri/binaries',
+    target: 'aarch64-apple-darwin',
+    baseUrl: 'https://updates.example.invalid',
+    channel: 'production',
+    publishedAt,
+  });
+  const staging = buildUnsignedManifest({
+    artifactDir: 'src-tauri/binaries',
+    target: 'aarch64-apple-darwin',
+    baseUrl: 'https://updates.example.invalid',
+    channel: 'staging',
+    publishedAt,
+  });
+  assert.equal(production.expiresAt - production.publishedAt, 30 * 24 * 60 * 60);
+  assert.equal(staging.expiresAt - staging.publishedAt, 7 * 24 * 60 * 60);
+});

@@ -1,0 +1,19 @@
+bgutil-ytdlp-pot-provider-rs notice
+===================================
+
+Bundled provider: v0.8.1.
+Upstream release:
+https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/tag/v0.8.1
+
+License: GNU GPL version 3 or later.
+The exact upstream license text is available at:
+https://raw.githubusercontent.com/jim60105/bgutil-ytdlp-pot-provider-rs/v0.8.1/LICENSE
+SHA-256 of that license file:
+3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986
+
+Corresponding source and build inputs are available from the immutable v0.8.1
+source tree and Cargo.lock at:
+https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/tree/v0.8.1
+
+The release includes per-target provider binaries and the yt-dlp plugin. Their
+artifact URLs and SHA-256 values are recorded in scripts/runtime-sources.json.

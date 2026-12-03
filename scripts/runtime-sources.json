@@ -1,7 +1,108 @@
 {
   "schemaVersion": 1,
   "status": "runtime-source-metadata-approved; native-cross-platform-and-signing-acceptance-pending",
-  "notes": "FFmpeg/FFprobe, yt-dlp, bgutil and gallery-dl source records now include immutable URLs, versions, architectures and hashes. Native Intel/Windows packaging, clean-machine tests, signing and legal review remain release gates.",
+  "notes": "Bundled records describe the application installer runtime. managedProduction records describe the separately distributed production feed assets. Each record keeps immutable artifact hashes and exact upstream source/license references; legal review remains required for the final distribution bundle.",
+  "managedProduction": {
+    "manifestRevision": 2,
+    "manifestCommit": "0366f23c919ab4e32f822327e6c12ba56edac29e",
+    "manifestUrl": "https://raw.githubusercontent.com/duongtruongdp/ND-ImgConverter-Engine-Feed/refs/heads/main/manifests/production/manifest.json",
+    "artifactReleaseTag": "engine-production-2026.12.02.1",
+    "artifacts": [
+      {
+        "engine": "yt-dlp",
+        "version": "2026.11.21.232659",
+        "platform": "macos",
+        "architecture": "universal",
+        "artifactUrl": "https://github.com/duongtruongdp/ND-ImgConverter-Engine-Feed/releases/download/engine-production-2026.12.02.1/yt-dlp-2026.11.21.232659-macos-universal2",
+        "sha256": "7a4debd6a4cc74e033964b00affab062c37da354b602819b156395ef2584f2f6",
+        "sizeBytes": 37484192,
+        "upstreamRelease": "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/tag/2026.11.21.232659",
+        "sourceCommit": "91361cca6ed4313d4ff5516cf150512da6209ba2",
+        "license": "Unlicense plus bundled ISC/MIT and other notices",
+        "licenseFiles": [
+          "https://raw.githubusercontent.com/yt-dlp/yt-dlp/91361cca6ed4313d4ff5516cf150512da6209ba2/LICENSE",
+          "https://raw.githubusercontent.com/yt-dlp/yt-dlp/91361cca6ed4313d4ff5516cf150512da6209ba2/THIRD_PARTY_LICENSES.txt"
+        ]
+      },
+      {
+        "engine": "yt-dlp",
+        "version": "2026.11.21.232659",
+        "platform": "macos",
+        "architecture": "x86_64",
+        "artifactUrl": "https://github.com/duongtruongdp/ND-ImgConverter-Engine-Feed/releases/download/engine-production-2026.12.02.1/yt-dlp-2026.11.21.232659-macos-x64",
+        "sha256": "7a4debd6a4cc74e033964b00affab062c37da354b602819b156395ef2584f2f6",
+        "sizeBytes": 37484192,
+        "upstreamRelease": "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/tag/2026.11.21.232659",
+        "sourceCommit": "91361cca6ed4313d4ff5516cf150512da6209ba2",
+        "license": "Unlicense plus bundled ISC/MIT and other notices",
+        "licenseFiles": [
+          "https://raw.githubusercontent.com/yt-dlp/yt-dlp/91361cca6ed4313d4ff5516cf150512da6209ba2/LICENSE",
+          "https://raw.githubusercontent.com/yt-dlp/yt-dlp/91361cca6ed4313d4ff5516cf150512da6209ba2/THIRD_PARTY_LICENSES.txt"
+        ]
+      },
+      {
+        "engine": "yt-dlp",
+        "version": "2026.11.21.232659",
+        "platform": "windows",
+        "architecture": "x86_64",
+        "artifactUrl": "https://github.com/duongtruongdp/ND-ImgConverter-Engine-Feed/releases/download/engine-production-2026.12.02.1/yt-dlp-2026.11.21.232659-windows-x64.exe",
+        "sha256": "937b1024a937f0f2b50f6ef85f700383ecc0c96675aba3095801c5a1384cacd1",
+        "sizeBytes": 23632844,
+        "upstreamRelease": "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/tag/2026.11.21.232659",
+        "sourceCommit": "91361cca6ed4313d4ff5516cf150512da6209ba2",
+        "license": "Unlicense plus bundled ISC/MIT and other notices",
+        "licenseFiles": [
+          "https://raw.githubusercontent.com/yt-dlp/yt-dlp/91361cca6ed4313d4ff5516cf150512da6209ba2/LICENSE",
+          "https://raw.githubusercontent.com/yt-dlp/yt-dlp/91361cca6ed4313d4ff5516cf150512da6209ba2/THIRD_PARTY_LICENSES.txt"
+        ]
+      },
+      {
+        "engine": "gallery-dl",
+        "version": "1.32.21",
+        "platform": "macos",
+        "architecture": "arm64",
+        "artifactUrl": "https://github.com/duongtruongdp/ND-ImgConverter-Engine-Feed/releases/download/engine-production-2026.12.02.1/gallery-dl-1.32.21-macos-arm64",
+        "sha256": "36bfe4f82541d81cb805acbf88d380bae0921a7c4ccb9dbfa455923402817326",
+        "sizeBytes": 14769600,
+        "upstreamRelease": "https://codeberg.org/mikf/gallery-dl/releases/tag/v1.32.21",
+        "sourceCommit": "43819a93d146a8bee6325df79e839a92e699dfeb",
+        "sourceArchiveUrl": "https://codeberg.org/mikf/gallery-dl/releases/download/v1.32.21/gallery_dl-1.32.21.tar.gz",
+        "sourceArchiveSha256": "4a1f71cc9a95dae9098d63e79049fbdccfec44386ba9ca49c7248eb8b3b821c0",
+        "license": "GPL-2.0-only",
+        "licenseFiles": ["https://codeberg.org/mikf/gallery-dl/raw/tag/v1.32.21/LICENSE"]
+      },
+      {
+        "engine": "gallery-dl",
+        "version": "1.32.21",
+        "platform": "macos",
+        "architecture": "x86_64",
+        "artifactUrl": "https://github.com/duongtruongdp/ND-ImgConverter-Engine-Feed/releases/download/engine-production-2026.12.02.1/gallery-dl-1.32.21-macos-x64",
+        "sha256": "230cc29d95620423ad95e951b80380da3850f74ee3c22b6439dffb5a35afa145",
+        "sizeBytes": 16219776,
+        "upstreamRelease": "https://codeberg.org/mikf/gallery-dl/releases/tag/v1.32.21",
+        "sourceCommit": "43819a93d146a8bee6325df79e839a92e699dfeb",
+        "sourceArchiveUrl": "https://codeberg.org/mikf/gallery-dl/releases/download/v1.32.21/gallery_dl-1.32.21.tar.gz",
+        "sourceArchiveSha256": "4a1f71cc9a95dae9098d63e79049fbdccfec44386ba9ca49c7248eb8b3b821c0",
+        "license": "GPL-2.0-only",
+        "licenseFiles": ["https://codeberg.org/mikf/gallery-dl/raw/tag/v1.32.21/LICENSE"]
+      },
+      {
+        "engine": "gallery-dl",
+        "version": "1.32.21",
+        "platform": "windows",
+        "architecture": "x86_64",
+        "artifactUrl": "https://github.com/duongtruongdp/ND-ImgConverter-Engine-Feed/releases/download/engine-production-2026.12.02.1/gallery-dl-1.32.21-windows-x64.exe",
+        "sha256": "310018a5d4581a217419e30e1a55fec4b15552687efe4d3411a0bb42a4add8ae",
+        "sizeBytes": 22660844,
+        "upstreamRelease": "https://codeberg.org/mikf/gallery-dl/releases/tag/v1.32.21",
+        "sourceCommit": "43819a93d146a8bee6325df79e839a92e699dfeb",
+        "sourceArchiveUrl": "https://codeberg.org/mikf/gallery-dl/releases/download/v1.32.21/gallery_dl-1.32.21.tar.gz",
+        "sourceArchiveSha256": "4a1f71cc9a95dae9098d63e79049fbdccfec44386ba9ca49c7248eb8b3b821c0",
+        "license": "GPL-2.0-only",
+        "licenseFiles": ["https://codeberg.org/mikf/gallery-dl/raw/tag/v1.32.21/LICENSE"]
+      }
+    ]
+  },
   "targets": {
     "aarch64-apple-darwin": {
       "ffmpeg": {

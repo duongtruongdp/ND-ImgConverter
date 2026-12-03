@@ -1,0 +1,26 @@
+yt-dlp managed engine notice
+============================
+
+Production artifact: yt-dlp 2026.11.21.232659.
+Upstream release:
+https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/tag/2026.11.21.232659
+
+The release notes identify the generated source revision as:
+91361cca6ed4313d4ff5516cf150512da6209ba2
+
+License and bundled dependency notices are the immutable upstream files at:
+https://raw.githubusercontent.com/yt-dlp/yt-dlp/91361cca6ed4313d4ff5516cf150512da6209ba2/LICENSE
+https://raw.githubusercontent.com/yt-dlp/yt-dlp/91361cca6ed4313d4ff5516cf150512da6209ba2/THIRD_PARTY_LICENSES.txt
+
+Reference hashes (SHA-256):
+- LICENSE: 7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c
+- THIRD_PARTY_LICENSES.txt upstream: 510233b06ab5222b087d3384ac82ee3f369fde9991fb71e08175d88b72383584
+
+The verbatim license texts are included beside this notice as
+YTDLP-LICENSE.txt and YTDLP-THIRD-PARTY-LICENSES.txt. The bundled copy of the
+third-party file is normalized only for repository whitespace checks and has
+SHA-256 74d19f7fc4d5295db55cbadf6cc9ee4e3f46c7e938f29ed7e49764b8a895391e.
+The upstream hash above remains the canonical reference for refreshing it.
+
+The production feed records the exact platform artifact URL, byte size and
+SHA-256. The app does not treat a global yt-dlp installation as bundled.

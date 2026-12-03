@@ -48,6 +48,12 @@
       "resources/FFMPEG-NOTICES.txt",
       "resources/GALLERY-DL-NOTICES.txt",
       "resources/MEDIA-ENGINE-NOTICES.txt",
+      "resources/YTDLP-NOTICES.txt",
+      "resources/BGUTIL-POT-NOTICES.txt",
+      "resources/ENGINE-SOURCE-ACCESS.txt",
+      "resources/YTDLP-LICENSE.txt",
+      "resources/YTDLP-THIRD-PARTY-LICENSES.txt",
+      "resources/BGUTIL-GPL-3.0.txt",
       "binaries/gallery-dl-build.json",
       "binaries/runtime-manifest.json"
     ],

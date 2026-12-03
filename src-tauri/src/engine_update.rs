@@ -737,12 +737,24 @@ fn key_id_is_revoked(key_id: &str, revoked_key_ids: &str) -> bool {
         .any(|item| item.trim() == key_id)
 }
 
-fn validate_manifest_window(published_at: u64, expires_at: u64, now: u64) -> Result<(), String> {
+const MAX_PRODUCTION_MANIFEST_VALIDITY_SECONDS: u64 = 30 * 24 * 60 * 60;
+
+fn validate_manifest_window(
+    channel: &str,
+    published_at: u64,
+    expires_at: u64,
+    now: u64,
+) -> Result<(), String> {
     if published_at > now.saturating_add(300) {
         return Err("update manifest publication time is in the future".into());
     }
     if expires_at <= now || expires_at <= published_at {
         return Err("update manifest has expired or invalid validity bounds".into());
+    }
+    if channel == "production"
+        && expires_at - published_at > MAX_PRODUCTION_MANIFEST_VALIDITY_SECONDS
+    {
+        return Err("update manifest validity exceeds the production maximum".into());
     }
     Ok(())
 }
@@ -815,7 +827,12 @@ fn verify_manifest(manifest: &EngineUpdateManifest) -> Result<(), String> {
     if manifest.manifest_revision == 0 {
         return Err("update manifest revision is missing".into());
     }
-    validate_manifest_window(manifest.published_at, manifest.expires_at, now_seconds())?;
+    validate_manifest_window(
+        &manifest.channel,
+        manifest.published_at,
+        manifest.expires_at,
+        now_seconds(),
+    )?;
     let Some(public_key) = option_env!("ND_ENGINE_UPDATE_PUBLIC_KEY")
         .map(str::to_string)
         .or_else(|| {
@@ -1414,9 +1431,18 @@ mod tests {
 
     #[test]
     fn rejects_expired_or_future_manifest_windows() {
-        assert!(validate_manifest_window(90, 110, 100).is_ok());
-        assert!(validate_manifest_window(90, 100, 100).is_err());
-        assert!(validate_manifest_window(401, 500, 100).is_err());
+        assert!(validate_manifest_window("staging", 90, 110, 100).is_ok());
+        assert!(validate_manifest_window("staging", 90, 100, 100).is_err());
+        assert!(validate_manifest_window("staging", 401, 500, 100).is_err());
+    }
+
+    #[test]
+    fn production_manifest_validity_allows_seven_and_thirty_days_but_not_more() {
+        let now = 1_800_000_000;
+        let day = 24 * 60 * 60;
+        assert!(validate_manifest_window("production", now - day, now + 6 * day, now).is_ok());
+        assert!(validate_manifest_window("production", now, now + 30 * day, now).is_ok());
+        assert!(validate_manifest_window("production", now, now + 30 * day + 1, now).is_err());
     }
 
     #[test]
