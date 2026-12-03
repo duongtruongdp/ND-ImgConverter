@@ -8,6 +8,7 @@ globalThis.localStorage = {
 };
 globalThis.window = { localStorage: globalThis.localStorage };
 const { useVideoGifStore } = await import('../src/stores/videoGifStore.ts');
+const { buildSourceSegments, globalToLocalTime, localToGlobalTime, nextSourceId, totalSourceDuration } = await import('../src/components/video/multiSource.ts');
 
 const item = (overrides = {}) => ({
   id: 'clip-1',
@@ -59,4 +60,17 @@ test('clear completed preserves pending, failed, cancelled, and output files on 
   const queue = useVideoGifStore.getState().queue;
   assert.deepEqual(queue.map((entry) => entry.id), ['queued', 'failed', 'cancelled']);
   assert.equal(queue.at(-1).outputPath, '/tmp/old.gif');
+});
+
+test('multi-source timeline maps global positions to source-local time', () => {
+  const sources = [
+    { id: 'a', path: '/tmp/a.mp4', name: 'a.mp4', status: 'ready', duration: 4, width: 640, height: 360, codec: 'h264', inPoint: 0, outPoint: 4 },
+    { id: 'b', path: '/tmp/b.mp4', name: 'b.mp4', status: 'ready', duration: 2.5, width: 1280, height: 720, codec: 'h264', inPoint: 0, outPoint: 2.5 },
+  ];
+  const segments = buildSourceSegments(sources);
+  assert.equal(totalSourceDuration(sources), 6.5);
+  assert.deepEqual(globalToLocalTime(segments, 4.75), { sourceId: 'b', localTime: 0.75 });
+  assert.equal(localToGlobalTime(segments, 'b', 2), 6);
+  assert.equal(nextSourceId(segments, 'a', 1), 'b');
+  assert.equal(nextSourceId(segments, 'a', -1), null);
 });

@@ -81,3 +81,11 @@ npm run tauri dev
 - Do not commit generated binaries or build artifacts.
 - Update `Changelog.md` for significant user-visible changes when appropriate.
 - Do not remove or rewrite unrelated user changes.
+
+## Development storage policy
+
+- Check `df -h /System/Volumes/Data` before native compilation.
+- Above 50 GiB is normal; 30–50 GiB permits builds with monitoring; 15–30 GiB requires an explicit cache/build assessment; 5–15 GiB defers large native builds; below 5 GiB stops build operations.
+- Reuse the established Cargo target and frontend caches. Do not create milestone-specific targets, duplicate release profiles, extra installers, DMGs or ZIPs.
+- Never run blanket `cargo clean` or remove unrelated project data. Preserve the canonical local application, QA evidence, fixtures, bundled/managed engines, settings and user data.
+- Remove only verified disposable artifacts created by the current session, and check storage again after native compilation.

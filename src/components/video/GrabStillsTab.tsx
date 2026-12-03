@@ -4,9 +4,9 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
 import { Camera, ChevronDown, Download, FolderOpen, Loader2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { useShortcutHandlers } from '../../shortcuts/useShortcutHandlers';
+import { getVideoDialogFilter, supportedVideoPath } from './videoPicker';
 
 type VideoInfo = { path: string; duration: number; width: number; height: number; codec: string; fps?: number; frameRateMode?: string };
-const extensions = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
 const time = (value: number) => new Date(Math.max(0, value) * 1000).toISOString().slice(11, 19);
 
 export const GrabStillsTab = ({ active = true }: { active?: boolean }) => {
@@ -20,6 +20,7 @@ export const GrabStillsTab = ({ active = true }: { active?: boolean }) => {
   const [message, setMessage] = useState('');
   const [previewError, setPreviewError] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const pickerOpen = useRef(false);
 
   const load = async (path: string) => {
     setMessage(''); setPreviewError(false); setPlaying(false);
@@ -31,14 +32,23 @@ export const GrabStillsTab = ({ active = true }: { active?: boolean }) => {
     if (!active) return;
     const listener = getCurrentWebview().onDragDropEvent((event) => {
       if (event.payload.type === 'drop') {
-        const path = event.payload.paths.find((candidate) => extensions.test(candidate));
+        const path = event.payload.paths.find(supportedVideoPath);
         if (path) void load(path); else setMessage('No supported video file was dropped.');
       }
     });
     return () => { listener.then((unlisten) => unlisten()); };
   }, [active]);
 
-  const choose = async () => { const selected = await open({ multiple: false, filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v'] }] }); if (typeof selected === 'string') await load(selected); };
+  const choose = async () => {
+    if (pickerOpen.current) return;
+    pickerOpen.current = true;
+    try {
+      const selected = await open({ multiple: false, filters: [getVideoDialogFilter()] });
+      if (typeof selected === 'string' && supportedVideoPath(selected)) await load(selected);
+    } finally {
+      pickerOpen.current = false;
+    }
+  };
   const seek = (value: number) => { if (!video) return; const next = Math.max(0, Math.min(video.duration, value)); setPosition(next); if (videoRef.current) videoRef.current.currentTime = next; };
   const step = (direction: number) => seek(position + direction / (video?.fps && video.fps > 0 ? video.fps : 30));
   const togglePlayback = () => { if (!videoRef.current) return; if (videoRef.current.paused) void videoRef.current.play(); else videoRef.current.pause(); };

@@ -5,6 +5,7 @@ export type GifQueueStatus = 'queued' | 'rendering' | 'completed' | 'failed' | '
 
 export interface GifQueueItem {
   id: string;
+  sourceId?: string;
   sourcePath: string;
   sourceName: string;
   name: string;

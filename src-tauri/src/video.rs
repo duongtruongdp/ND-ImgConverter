@@ -434,7 +434,7 @@ mod tests {
     }
 
     #[test]
-    fn renders_multiple_gifs_from_one_fixture_and_cleans_cancelled_output() {
+    fn renders_multiple_gifs_from_multiple_sources_and_cleans_cancelled_output() {
         let Ok(ffmpeg) = tool("ffmpeg") else {
             eprintln!("skipping FFmpeg fixture test: FFmpeg is unavailable");
             return;
@@ -447,35 +447,45 @@ mod tests {
             std::env::temp_dir().join(format!("nd-gif-fixture-{}-é", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
-        let input = directory.join("fixture source 你好.mp4");
-        let generated = Command::new(&ffmpeg)
-            .args([
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-f",
-                "lavfi",
-                "-i",
-                "testsrc=size=160x90:rate=30",
-                "-t",
-                "3",
-                "-pix_fmt",
-                "yuv420p",
-                input.to_str().unwrap(),
-            ])
-            .status()
-            .unwrap();
-        assert!(generated.success(), "fixture video generation failed");
+        let inputs = [
+            ("fixture source A 你好.mp4", "testsrc=size=160x90:rate=24"),
+            ("fixture source B.mp4", "testsrc=size=128x72:rate=30"),
+            ("fixture source C.mp4", "testsrc=size=96x96:rate=15"),
+        ]
+        .into_iter()
+        .map(|(name, source)| {
+            let input = directory.join(name);
+            let generated = Command::new(&ffmpeg)
+                .args([
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    source,
+                    "-t",
+                    "3",
+                    "-pix_fmt",
+                    "yuv420p",
+                    input.to_str().unwrap(),
+                ])
+                .status()
+                .unwrap();
+            assert!(generated.success(), "fixture video generation failed");
+            input
+        })
+        .collect::<Vec<_>>();
 
         let cancel = Arc::new(AtomicBool::new(false));
         let jobs = [
-            ("clip one.gif", 0.2, 1.1, 80, 10),
-            ("clip two.gif", 0.8, 2.0, 96, 12),
-            ("clip three.gif", 1.2, 1.8, 112, 15),
+            (&inputs[0], "source_a_001.gif", 0.2, 1.1, 80, 10),
+            (&inputs[1], "source_b_001.gif", 0.8, 2.0, 96, 12),
+            (&inputs[2], "source_c_001.gif", 1.2, 1.8, 80, 8),
         ];
         let mut outputs = Vec::new();
         let mut progress_samples = Vec::new();
-        for (index, (name, in_point, out_point, width, fps)) in jobs.into_iter().enumerate() {
+        for (index, (input, name, in_point, out_point, width, fps)) in jobs.into_iter().enumerate() {
             let options = GifOptions {
                 input_path: input.to_string_lossy().into_owned(),
                 in_point,
@@ -534,6 +544,8 @@ mod tests {
                 .ends_with(".gif.part")
         }));
 
+        let input = &inputs[0];
+        std::fs::write(directory.join("clip one.gif"), b"existing").unwrap();
         let collision = export(
             GifOptions {
                 input_path: input.to_string_lossy().into_owned(),

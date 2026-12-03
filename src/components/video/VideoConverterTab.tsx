@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { listen } from '@tauri-apps/api/event';
@@ -9,11 +9,11 @@ import { VIDEO_CODECS, VIDEO_FPS_OPTIONS, VIDEO_OUTPUT_FORMATS } from '../../typ
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { getRenderQueueCopy } from './renderQueueCopy';
 import { useShortcutHandlers } from '../../shortcuts/useShortcutHandlers';
+import { getVideoDialogFilter, supportedVideoPath } from './videoPicker';
 
 type VideoInfo = { path: string; duration: number; width: number; height: number; codec: string };
 type VideoItem = VideoInfo & { status: 'ready' | 'converting' | 'completed' | 'failed'; error?: string };
 type MenuKind = 'format' | 'codec' | 'fps';
-const videoExtensions = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export const VideoConverterTab = ({ active = true }: { active?: boolean }) => {
@@ -25,9 +25,10 @@ export const VideoConverterTab = ({ active = true }: { active?: boolean }) => {
   const [message, setMessage] = useState('');
   const [openMenu, setOpenMenu] = useState<MenuKind | null>(null);
   const [clearQueueOpen, setClearQueueOpen] = useState(false);
+  const pickerOpen = useRef(false);
 
   const addVideos = async (paths: string[]) => {
-    const valid = paths.filter((path) => videoExtensions.test(path));
+    const valid = paths.filter(supportedVideoPath);
     const existing = new Set(videos.map((video) => video.path));
     const candidates = valid.filter((path) => !existing.has(path));
     const probed = await Promise.allSettled(candidates.map((path) => invoke<VideoInfo>('probe_video', { path })));
@@ -55,8 +56,14 @@ export const VideoConverterTab = ({ active = true }: { active?: boolean }) => {
   }, []);
 
   const choose = async () => {
-    const selected = await open({ multiple: true, filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v'] }] });
-    if (Array.isArray(selected)) await addVideos(selected);
+    if (pickerOpen.current) return;
+    pickerOpen.current = true;
+    try {
+      const selected = await open({ multiple: true, filters: [getVideoDialogFilter()] });
+      if (Array.isArray(selected)) await addVideos(selected);
+    } finally {
+      pickerOpen.current = false;
+    }
   };
   const chooseOutputDirectory = async () => {
     const selected = await open({ directory: true, multiple: false });

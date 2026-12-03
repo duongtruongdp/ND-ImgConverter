@@ -17,6 +17,9 @@ test('registry keeps shared actions and safety defaults explicit', () => {
   assert.equal(action('queue.clearCompleted')?.defaultBinding, null);
   assert.equal(action('downloader.cancelDownload')?.defaultBinding, null);
   assert.equal(action('queue.renderAll')?.defaultBinding, 'Mod+Shift+R');
+  assert.equal(action('video.addVideos')?.defaultBinding, 'Mod+O');
+  assert.equal(action('video.previousSource')?.defaultBinding, 'Shift+PageUp');
+  assert.equal(action('video.nextSource')?.defaultBinding, 'Shift+PageDown');
   assert.deepEqual(GLOBAL_SHORTCUT_ACTIONS.map((item) => item.id), ['global.showApplication', 'global.openShortcuts', 'global.openReference']);
   assert.equal(SHORTCUT_ACTIONS.some((item) => item.visible !== false && item.id === 'video.homeSelection'), false);
 });

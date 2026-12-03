@@ -17,6 +17,9 @@ export type ShortcutActionId =
   | 'video.addGifClip'
   | 'video.goToIn'
   | 'video.goToOut'
+  | 'video.addVideos'
+  | 'video.previousSource'
+  | 'video.nextSource'
   | 'video.backTenFrames'
   | 'video.forwardTenFrames'
   | 'video.render'
@@ -79,6 +82,9 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: 'video.addGifClip', category: 'Render Queue', label: { en: 'Add GIF clip (legacy)', vi: 'Thêm clip GIF (cũ)' }, scopes: ['video'], defaultBinding: 'Enter', customizable: true, visible: false },
   { id: 'video.goToIn', category: 'Timeline', label: { en: 'Go to In point', vi: 'Tới điểm In' }, scopes: ['video'], defaultBinding: 'Shift+I', customizable: true },
   { id: 'video.goToOut', category: 'Timeline', label: { en: 'Go to Out point', vi: 'Tới điểm Out' }, scopes: ['video'], defaultBinding: 'Shift+O', customizable: true },
+  { id: 'video.addVideos', category: 'General', label: { en: 'Add videos', vi: 'Thêm video' }, scopes: ['video'], defaultBinding: 'Mod+O', customizable: true },
+  { id: 'video.previousSource', category: 'Playback', label: { en: 'Previous source', vi: 'Nguồn trước' }, scopes: ['video'], defaultBinding: 'Shift+PageUp', customizable: true },
+  { id: 'video.nextSource', category: 'Playback', label: { en: 'Next source', vi: 'Nguồn tiếp theo' }, scopes: ['video'], defaultBinding: 'Shift+PageDown', customizable: true },
   { id: 'video.backTenFrames', category: 'Playback', label: { en: 'Backward 10 frames', vi: 'Lùi 10 khung hình' }, scopes: ['video', 'grab-stills'], defaultBinding: 'Shift+ArrowLeft', customizable: true, repeatable: true },
   { id: 'video.forwardTenFrames', category: 'Playback', label: { en: 'Forward 10 frames', vi: 'Tiến 10 khung hình' }, scopes: ['video', 'grab-stills'], defaultBinding: 'Shift+ArrowRight', customizable: true, repeatable: true },
   { id: 'video.render', category: 'Render Queue', label: { en: 'Render selected item', vi: 'Render mục đã chọn' }, scopes: ['video'], defaultBinding: 'Mod+R', customizable: true },
