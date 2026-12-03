@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/duongtruongdp/ND-ImgConverter/releases">
-    <img src="https://img.shields.io/badge/Download-v0.9.2%20RC-2563eb?style=for-the-badge&logo=github&logoColor=white" alt="Download the v0.9.2 release candidate" />
+    <img src="https://img.shields.io/badge/Status-v0.9.2%20Feature%20Freeze-2563eb?style=for-the-badge&logo=github&logoColor=white" alt="v0.9.2 feature freeze" />
   </a>
 </p>
 
@@ -25,7 +25,7 @@
 
 ## ⚡ Quick Download & Install
 
-No terminal or programming tools required. v0.9.2 is being prepared as a release candidate. Use the verified GitHub Releases page for the currently published installer while the next release awaits approval:
+No terminal or programming tools required. v0.9.2 is feature-frozen and awaiting cross-platform packaging and owner release approval. Use the verified GitHub Releases page for currently published historical installers; no public v0.9.2 release assets are linked here yet:
 
 | Platform | Installer | Architecture | Download Link |
 | :--- | :--- | :--- | :--- |
@@ -109,24 +109,30 @@ The optional YouTube PO Token integration packages the provider's GPLv3 plugin a
 
 The release marketing set is kept under [`Marketing/v0.9.2`](Marketing/v0.9.2).
 The capture checklist covers the final packaged app in both Light and Dark
-mode; screenshots are not fabricated or generated. The set covers Batch
-Convert, Watch Folder, Video to GIF, Video Convert, Grab Stills, Universal
-Downloader, and About & Update Center.
+mode; screenshots are not fabricated or generated. The current set covers
+Image Converter, Video Converter, Video to GIF, Media Downloader, and About &
+Update Center; Watch Folder, Grab Stills and Keyboard Shortcuts captures remain
+part of the final 16-image target.
 
 ## Workflows
 
-- **Batch Convert:** choose files or a folder, set format/quality/resize and
+- **Image Converter:** choose files or a folder, set format/quality/resize and
   start a local batch. Existing files are not silently overwritten.
 - **Watch Folder:** choose a watched input folder and a conversion profile;
   new supported files are processed locally while the watcher is enabled.
 - **Video to GIF:** open a video, drag or set In/Out, use `I`/`O`, add several
   immutable clips to the queue, then render them with FFmpeg.
-- **Video Convert:** choose a supported container/codec and audio policy, then
+- **Video Converter:** choose a supported container/codec and audio policy, then
   export through the bundled FFmpeg runtime.
 - **Grab Stills:** use the custom Play/Pause, seek bar and Previous/Next frame
   controls, then export the selected timestamp as JPEG, PNG or WEBP.
 - **Universal Downloader:** paste authorized public URLs, analyze formats and
   start an explicit download. Network access is used only for this workflow.
+
+The application navigation order is Image Converter, Video Converter, Video to
+GIF, Watch Folder, Grab Stills, and Download. Keyboard Shortcuts Manager,
+custom profiles, supported safe Global Hotkeys, About/Update Center and signed
+Media Engine Updates are included in the frozen local implementation.
 
 ## Updates: app vs media engines
 
@@ -134,6 +140,22 @@ Downloader, and About & Update Center.
 EXE for the current OS and architecture. **Media Engine Updates** uses a
 separately signed manifest, verifies the artifact, activates it atomically and
 offers Restore Previous. Updates never silently install executables.
+
+### Optional Homebrew distribution
+
+Homebrew distribution is planned through the shared `duongtruongdp/tap` tap,
+but is not published yet. Do not run the commands below until the official
+v0.9.2 Stable GitHub release assets and Cask have been published and verified.
+
+```bash
+brew install --cask duongtruongdp/tap/nd-image-converter
+brew upgrade --cask nd-image-converter
+brew uninstall --cask nd-image-converter
+```
+
+Homebrew is optional and does not install or update FFmpeg, FFprobe, yt-dlp,
+gallery-dl or bgutil-pot. Application updates and Media Engine Updates remain
+separate. Homebrew does not bypass macOS Gatekeeper or notarization warnings.
 
 ## Shortcuts
 

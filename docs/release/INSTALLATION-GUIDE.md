@@ -18,5 +18,21 @@ The app includes its approved media engines. No separate FFmpeg, yt-dlp or
 gallery-dl installation is required. Media Engine updates are verified and
 require user initiation; a failed update keeps the previous working runtime.
 
+## Optional Homebrew distribution
+
+The shared `duongtruongdp/tap` Cask is not published yet. After the official
+Stable GitHub release assets and Cask are available, macOS users may use:
+
+```bash
+brew install --cask duongtruongdp/tap/nd-image-converter
+brew upgrade --cask nd-image-converter
+brew uninstall --cask nd-image-converter
+```
+
+Homebrew is optional, selects the native Apple Silicon or Intel package, and
+does not update Media Engines. It does not bypass Gatekeeper or notarization
+requirements. Ordinary uninstall does not remove user-created media or app
+data; no destructive `zap` cleanup is part of this procedure.
+
 For source and license terms, see `LICENSE`, `LICENSE-GUIDE.txt` and
 `THIRD-PARTY-NOTICES.txt`.

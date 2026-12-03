@@ -1,0 +1,8 @@
+# TEMPLATE ONLY — do not publish.
+# Generate nd-image-converter.rb after the v0.9.2 Stable DMG URLs and SHA-256
+# values have been verified from the official GitHub release.
+#
+# node scripts/generate-homebrew-cask.mjs --version 0.9.2 \
+#   --arm-url <verified-arm64-dmg-url> --arm-sha256 <verified-arm64-sha256> \
+#   --intel-url <verified-intel-dmg-url> --intel-sha256 <verified-intel-sha256> \
+#   --output A5-Homebrew/homebrew-tap/Casks/nd-image-converter.rb

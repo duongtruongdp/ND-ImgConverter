@@ -3,10 +3,10 @@
 | Time | Shot | On-screen text |
 | --- | --- | --- |
 | 0–2s | Brand reveal and app launch (`Light/07-Update-Center.png`) | ND Image Converter |
-| 2–5s | Batch Convert (`Light/01-Batch-Convert.png`, `Dark/01-Batch-Convert.png`) | Convert locally |
+| 2–5s | Image Converter (`Light/01-Batch-Convert.png`, `Dark/01-Batch-Convert.png`) | Convert locally |
 | 5–7s | Watch Folder — capture still required | Keep work moving |
 | 7–11s | Video to GIF (`Light/03-Video-to-GIF.png`, `Dark/03-Video-to-GIF.png`) | Pick the part you want |
-| 11–13s | Video Convert (`Light/04-Video-Convert.png`, `Dark/04-Video-Convert.png`) | Convert video locally |
+| 11–13s | Video Converter (`Light/04-Video-Convert.png`, `Dark/04-Video-Convert.png`) | Convert video locally |
 | 13–15s | Grab Stills — capture still required | Grab the frame you need |
 | 15–18s | Universal Downloader (`Light/06-Universal-Downloader.png`, `Dark/06-Universal-Downloader.png`) and About (`Light/07-Update-Center.png`) | Tools that stay clear |
 | 18–20s | End card | Free. Open Source. Built for Creators. |

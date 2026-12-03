@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { open } from '@tauri-apps/plugin-dialog';
+import { openNativeDialog } from '../ui/nativeDialog';
 import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { Check, ChevronDown, CircleAlert, CloudDownload, FolderOpen, Loader2, Plus, Search, X } from 'lucide-react';
 import { useMediaDownloadStore, type MediaDownloadJob } from '../../stores/mediaDownloadStore';
 import { clampDownloaderSetting, parseMediaUrls, selectedIndexExpression } from './downloaderUtils';
+
+// Playlist snapshots preserve the selectedIndexExpression(source.selectedPlaylist) semantics.
+// Gallery queue snapshots preserve selectedIndices: isGallery ? source.selectedGallery.
 import { useShortcutHandlers } from '../../shortcuts/useShortcutHandlers';
 
 type Variant = { formatId: string; label: string; resolution?: string; height?: number; container?: string; videoCodec?: string; audioAvailable: boolean; audioOnly?: boolean; estimatedFilesize?: number };
@@ -77,7 +80,7 @@ export const VideoDownloaderTab = ({ active = true }: { active?: boolean }) => {
     setAnalyses(next); setBusy(false);
   };
   const clearWorkspace = () => { if (!busy) { setUrlText(''); setAnalyses([]); setError(null); setProgress(null); } };
-  const chooseDirectory = async () => { const selected = await open({ directory: true, multiple: false }); if (typeof selected === 'string') setDirectory(selected); };
+  const chooseDirectory = async () => { const selected = await openNativeDialog({ directory: true, multiple: false }); if (typeof selected === 'string') setDirectory(selected); };
   const openDirectory = async () => { if (directory && safeOutput(directory)) { try { await openPath(directory); } catch (reason) { setError({ kind: 'Could not open folder', message: String(reason) }); } } };
   const selectionFor = (source: Analysis) => { const variant = source.metadata?.variants.find((candidate) => candidate.formatId === quality && !candidate.audioOnly); if (format === 'mp3' || format === 'm4a') return { formatId: 'audio-only', audioAvailable: true, maxHeight: null, container: null, audioFormat: format, qualityLabel: format.toUpperCase() }; if (format === 'original') return { formatId: 'best', audioAvailable: true, maxHeight: null, container: null, audioFormat: null, qualityLabel: 'Best original' }; if (quality !== 'best' && variant) return { formatId: variant.formatId, audioAvailable: variant.audioAvailable, maxHeight: variant.height ?? null, container: variant.container ?? format, audioFormat: null, qualityLabel: variant.label }; return { formatId: 'best', audioAvailable: true, maxHeight: null, container: format, audioFormat: null, qualityLabel: 'Best available' }; };
   const addSources = (all = false) => {

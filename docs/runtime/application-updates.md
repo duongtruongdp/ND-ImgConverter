@@ -23,6 +23,32 @@ Checks are manual from About → App Updates, with one guarded background check 
 
 The Rust command reports the native target rather than asking the browser to guess it. If the target or matching asset is uncertain, the notice opens the GitHub release page instead of selecting an arbitrary file. Installer URLs must be HTTPS GitHub release-download URLs for this repository; `SHA256SUMS.txt` is shown as integrity metadata when present, but a public checksum does not authenticate the publisher. This is a browser-assisted download, not an authenticated in-app install.
 
+## Optional Homebrew distribution (A5 preparation)
+
+Homebrew is an optional macOS distribution method. GitHub Releases remains the
+authoritative application release source, and Media Engine Updates remain a
+separate signed-feed system. Homebrew never installs or updates bundled or
+managed media engines.
+
+The application lazily classifies the running installation as `Homebrew`,
+`Direct download`, `Development build` or `Unknown`. The Homebrew state is only
+returned when the running bundle matches a local Caskroom bundle; a stale Cask
+receipt or merely having `brew` installed is not sufficient. The canonical
+`Local-Build` application is always treated as a Development build. Detection
+is read-only and performed when the Update Center opens.
+
+The official Cask metadata endpoint is the public
+`duongtruongdp/homebrew-tap` repository. The app parses its plain Ruby source
+as metadata only; it never executes remote Ruby. A malformed, unavailable or
+mismatched Cask is treated as unknown or pending publication.
+
+Homebrew distribution is Stable-only. Beta updates continue through GitHub.
+For a confirmed Homebrew-managed Stable update, Update Center offers the
+user-initiated command `brew upgrade --cask nd-image-converter` with a copy
+button. It never executes the command or requests administrator privileges.
+Before the first official Cask publication, the command is not presented as
+available.
+
 ## Tauri updater decision
 
 The current tree does not include `tauri-plugin-updater`, a Tauri updater public key, a private signing key, or signed updater artifacts. v0.9.0 therefore cannot safely gain authenticated direct installation through a remote configuration change. It uses the platform installer download path for existing installations.

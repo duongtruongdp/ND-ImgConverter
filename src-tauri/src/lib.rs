@@ -205,6 +205,61 @@ fn get_app_update_target() -> String {
     }
 }
 
+fn bundle_path_for_executable(executable: &Path) -> Option<PathBuf> {
+    executable.ancestors().find(|path| path.extension().and_then(|value| value.to_str()) == Some("app")).map(|path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
+}
+
+fn homebrew_prefixes() -> Vec<PathBuf> {
+    let mut prefixes = vec![PathBuf::from("/opt/homebrew"), PathBuf::from("/usr/local")];
+    if let Some(path) = env::var_os("HOMEBREW_PREFIX") { prefixes.push(PathBuf::from(path)); }
+    if let Some(path) = env::var_os("PATH") {
+        for entry in env::split_paths(&path) {
+            if entry.file_name().and_then(|value| value.to_str()) == Some("bin") {
+                if let Some(prefix) = entry.parent() {
+                    if prefix.join("bin/brew").is_file() { prefixes.push(prefix.to_path_buf()); }
+                }
+            }
+        }
+    }
+    prefixes.sort();
+    prefixes.dedup();
+    prefixes
+}
+
+fn homebrew_cask_bundles() -> Vec<PathBuf> {
+    let mut bundles = Vec::new();
+    for prefix in homebrew_prefixes() {
+        let cask_root = prefix.join("Caskroom/nd-image-converter");
+        let Ok(versions) = fs::read_dir(cask_root) else { continue; };
+        for version in versions.flatten() {
+            let bundle = version.path().join("ND Image Converter.app");
+            if bundle.is_dir() { bundles.push(fs::canonicalize(&bundle).unwrap_or(bundle)); }
+        }
+    }
+    bundles
+}
+
+fn classify_installation_path(executable: &Path, homebrew_bundles: &[PathBuf]) -> &'static str {
+    let bundle = bundle_path_for_executable(executable);
+    let text = executable.to_string_lossy();
+    if text.contains("/Local-Build/") || text.contains("/src-tauri/target/") || text.contains("\\target\\") {
+        return "development";
+    }
+    if bundle.as_ref().is_some_and(|candidate| homebrew_bundles.iter().any(|known| known == candidate)) {
+        return "homebrew";
+    }
+    if text.contains("/Applications/") || text.contains("\\Program Files\\") || text.contains("\\Program Files (x86)\\") {
+        return "direct";
+    }
+    "unknown"
+}
+
+#[tauri::command]
+fn get_installation_method() -> String {
+    let Ok(executable) = env::current_exe() else { return "unknown".into(); };
+    classify_installation_path(&executable, &homebrew_cask_bundles()).into()
+}
+
 #[tauri::command]
 async fn check_engine_updates() -> engine_update::UpdateCheckResult {
     engine_update::check_updates().await
@@ -1024,6 +1079,7 @@ pub fn run() {
             get_engine_inventory,
             refresh_engine_inventory,
             get_app_update_target,
+            get_installation_method,
             check_engine_updates,
             rollback_engine,
             install_engine_update,
@@ -1109,5 +1165,19 @@ mod gif_output_access_tests {
         assert!(validate_gif_output_path(&rejected).is_err());
 
         let _ = fs::remove_dir_all(root);
+    }
+}
+
+#[cfg(test)]
+mod installation_method_tests {
+    use super::*;
+
+    #[test]
+    fn classifies_development_homebrew_direct_and_unknown_paths() {
+        let homebrew = PathBuf::from("/opt/homebrew/Caskroom/nd-image-converter/0.9.2/ND Image Converter.app");
+        assert_eq!(classify_installation_path(Path::new("/Users/test/nd-image-converter/Local-Build/ND Image Converter.app/Contents/MacOS/nd-image-converter"), &[]), "development");
+        assert_eq!(classify_installation_path(&homebrew.join("Contents/MacOS/nd-image-converter"), std::slice::from_ref(&homebrew)), "homebrew");
+        assert_eq!(classify_installation_path(Path::new("/Applications/ND Image Converter.app/Contents/MacOS/nd-image-converter"), &[]), "direct");
+        assert_eq!(classify_installation_path(Path::new("/tmp/ND Image Converter.app/Contents/MacOS/nd-image-converter"), &[]), "unknown");
     }
 }

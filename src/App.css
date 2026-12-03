@@ -160,22 +160,195 @@
   color: var(--accent-text);
 }
 
-.app-status-ready {
-  background-color: #fee2e2;
-  border-color: #fecaca;
-  color: #b91c1c;
+.about-modal-backdrop {
+  background-color: rgb(15 23 42 / 0.28);
+  backdrop-filter: blur(2px);
 }
+
+:root[data-theme='dark'] .about-modal-backdrop {
+  background-color: rgb(2 6 23 / 0.42);
+}
+
+.about-modal {
+  border-color: var(--theme-border-strong);
+}
+
+.about-modal-content {
+  scrollbar-gutter: stable;
+}
+
+.about-section,
+.about-collapsible {
+  border-color: var(--theme-border);
+}
+
+.about-collapsible[open] .details-chevron {
+  transform: rotate(180deg);
+}
+
+.about-update-panel {
+  background: var(--theme-surface-muted);
+  border-color: var(--theme-border);
+}
+
+.workspace-mount {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  isolation: isolate;
+}
+
+.workspace-active {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workspace-inactive {
+  display: none !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+.app-quality-slider {
+  appearance: none;
+  background: linear-gradient(to right, #3b82f6 0 70%, var(--theme-border-strong) 70% 100%);
+}
+
+.app-quality-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  background: #3b82f6;
+  border: 2px solid var(--theme-surface);
+  box-shadow: 0 0 0 1px #3b82f6;
+}
+
+.app-shared-slider {
+  appearance: none;
+  height: 1.5rem;
+  cursor: pointer;
+  background: transparent;
+}
+
+.app-shared-slider::-webkit-slider-runnable-track {
+  height: 0.3rem;
+  border-radius: 999px;
+  background: linear-gradient(to right, #3b82f6 0 var(--slider-progress, 50%), var(--theme-border-strong) var(--slider-progress, 50%) 100%);
+}
+
+.app-shared-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-top: -0.275rem;
+  border-radius: 999px;
+  background: #3b82f6;
+  border: 2px solid var(--theme-surface);
+  box-shadow: 0 0 0 1px #3b82f6;
+}
+
+.app-shared-slider::-moz-range-track {
+  height: 0.3rem;
+  border-radius: 999px;
+  background: linear-gradient(to right, #3b82f6 0 var(--slider-progress, 50%), var(--theme-border-strong) var(--slider-progress, 50%) 100%);
+}
+
+.app-shared-slider::-moz-range-thumb {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 999px;
+  background: #3b82f6;
+  border: 2px solid var(--theme-surface);
+}
+
+.app-shared-slider:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 3px;
+}
+
+/* Remaining native range controls use the same presentation without touching
+   the accepted Image Converter and Video to GIF slider variants. */
+input[type='range']:not(.app-quality-slider):not(.video-gif-quality-slider):not(.app-shared-slider) {
+  appearance: none;
+  height: 1.5rem;
+  cursor: pointer;
+}
+
+input[type='range']:not(.app-quality-slider):not(.video-gif-quality-slider):not(.app-shared-slider)::-webkit-slider-runnable-track {
+  height: 0.3rem;
+  border-radius: 999px;
+  background: var(--theme-border-strong);
+}
+
+input[type='range']:not(.app-quality-slider):not(.video-gif-quality-slider):not(.app-shared-slider)::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-top: -0.275rem;
+  border-radius: 999px;
+  background: #3b82f6;
+  border: 2px solid var(--theme-surface);
+  box-shadow: 0 0 0 1px #3b82f6;
+}
+
+input[type='range']:not(.app-quality-slider):not(.video-gif-quality-slider):not(.app-shared-slider):focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 3px;
+}
+
+.shortcut-manager .grid.gap-3 > div {
+  padding: 0.55rem 0.75rem;
+}
+
+.shortcut-manager .grid.gap-3 > div p:nth-child(2) {
+  margin-top: 0.15rem;
+  font-size: 0.68rem;
+  line-height: 1rem;
+}
+
+.shortcut-manager .grid.gap-3 > div kbd {
+  margin-top: 0.4rem;
+}
+
+.shortcut-manager .shortcut-reference-grid section > h3 {
+  border-color: var(--theme-border);
+}
+
+.shortcut-manager .shortcut-reference-grid section > div > div {
+  border-color: var(--theme-border);
+}
+
+.shortcut-manager .shortcut-reference-grid kbd {
+  min-width: 2rem;
+  text-align: center;
+}
+
+.shortcut-manager .grid-cols-\[minmax\(0\,1fr\)_8rem_8rem_auto\] > div {
+  min-height: 2.25rem;
+}
+
+.app-status-ready {
+  background-color: var(--theme-surface-muted);
+  border-color: var(--theme-border);
+  color: var(--theme-text-secondary);
+}
+
+:root[data-theme='dark'] .app-status-ready {
+  background-color: var(--theme-surface-strong);
+  border-color: var(--theme-border);
+  color: var(--theme-text-secondary);
+}
+
 
 .app-status-done {
   background-color: #dcfce7;
   border-color: #bbf7d0;
   color: #15803d;
-}
-
-:root[data-theme='dark'] .app-status-ready {
-  background-color: rgb(127 29 29 / 0.35);
-  border-color: rgb(248 113 113 / 0.35);
-  color: #fca5a5;
 }
 
 :root[data-theme='dark'] .app-status-done {

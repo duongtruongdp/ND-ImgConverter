@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { open } from '@tauri-apps/plugin-dialog';
 import { Camera, ChevronDown, Download, FolderOpen, Loader2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { useShortcutHandlers } from '../../shortcuts/useShortcutHandlers';
 import { getVideoDialogFilter, supportedVideoPath } from './videoPicker';
+import { openNativeDialog } from '../ui/nativeDialog';
 
 type VideoInfo = { path: string; duration: number; width: number; height: number; codec: string; fps?: number; frameRateMode?: string };
 const time = (value: number) => new Date(Math.max(0, value) * 1000).toISOString().slice(11, 19);
@@ -43,7 +43,7 @@ export const GrabStillsTab = ({ active = true }: { active?: boolean }) => {
     if (pickerOpen.current) return;
     pickerOpen.current = true;
     try {
-      const selected = await open({ multiple: false, filters: [getVideoDialogFilter()] });
+      const selected = await openNativeDialog({ multiple: false, filters: [getVideoDialogFilter()] });
       if (typeof selected === 'string' && supportedVideoPath(selected)) await load(selected);
     } finally {
       pickerOpen.current = false;
@@ -52,7 +52,7 @@ export const GrabStillsTab = ({ active = true }: { active?: boolean }) => {
   const seek = (value: number) => { if (!video) return; const next = Math.max(0, Math.min(video.duration, value)); setPosition(next); if (videoRef.current) videoRef.current.currentTime = next; };
   const step = (direction: number) => seek(position + direction / (video?.fps && video.fps > 0 ? video.fps : 30));
   const togglePlayback = () => { if (!videoRef.current) return; if (videoRef.current.paused) void videoRef.current.play(); else videoRef.current.pause(); };
-  const chooseDirectory = async () => { const selected = await open({ directory: true, multiple: false }); if (typeof selected === 'string') setDirectory(selected); };
+  const chooseDirectory = async () => { const selected = await openNativeDialog({ directory: true, multiple: false }); if (typeof selected === 'string') setDirectory(selected); };
   const grab = async () => { if (!video || busy) return; setBusy(true); setMessage(''); try { const output = await invoke<string>('grab_video_still', { options: { inputPath: video.path, timestamp: position, outputFormat: format, quality, outputDirectory: directory || null } }); setMessage(`Saved: ${output}`); } catch (error) { setMessage(String(error)); } finally { setBusy(false); } };
   useShortcutHandlers('grab-stills', {
     'video.playPause': togglePlayback,

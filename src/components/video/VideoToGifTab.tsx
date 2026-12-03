@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { open } from '@tauri-apps/plugin-dialog';
+import { openNativeDialog } from '../ui/nativeDialog';
 import {
   AlertTriangle,
   ChevronDown,
@@ -389,7 +389,7 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
     if (videoPickerOpen.current) return;
     videoPickerOpen.current = true;
     try {
-      const selected = await open({ multiple: true, filters: [getVideoDialogFilter()] });
+      const selected = await openNativeDialog({ multiple: true, filters: [getVideoDialogFilter()] });
       const paths = Array.isArray(selected) ? selected : typeof selected === 'string' ? [selected] : [];
       if (paths.length) { setSelectedQueueId(null); await importVideoPaths(paths); }
     } finally {
@@ -400,7 +400,7 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
     if (directoryPickerOpen.current) return;
     directoryPickerOpen.current = true;
     try {
-      const selected = await open({ directory: true, multiple: false });
+      const selected = await openNativeDialog({ directory: true, multiple: false });
       if (typeof selected === 'string') setOutputDirectory(selected);
     } catch (pickerError) {
       setError(`Could not choose output folder: ${String(pickerError)}`);

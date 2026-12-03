@@ -4,7 +4,6 @@ import { getVersion } from '@tauri-apps/api/app';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { 
   Upload, 
@@ -16,7 +15,6 @@ import {
   AlertCircle, 
   Image as ImageIcon, 
   Plus, 
-  Sparkles, 
   FolderOpen, 
   ExternalLink, 
   ArrowRight, 
@@ -46,17 +44,53 @@ import { RuntimeDiagnostics } from './components/settings/RuntimeDiagnostics';
 import { MediaEngines } from './components/settings/MediaEngines';
 import { EngineUpdateNotice } from './components/settings/EngineUpdateNotice';
 import { KeyboardShortcutsManager } from './components/settings/KeyboardShortcutsManager';
-import { getShortcutLabel } from './shortcuts/shortcutRegistry';
+import { openNativeDialog } from './components/ui/nativeDialog';
+import { getShortcutLabel, getShortcutLocale } from './shortcuts/shortcutRegistry';
+import { targetFromNativeTriple, type AppUpdateTarget } from './components/updater/updateUtils';
 import { useShortcutHandlers } from './shortcuts/useShortcutHandlers';
 import { useGlobalShortcuts } from './shortcuts/useGlobalShortcuts';
 import { ImageItem, ResizeMode, SUPPORTED_INPUT_EXTENSIONS, ALL_OUTPUT_FORMATS } from './types/conversion';
 import gplEnglish from '../LICENSE?raw';
 import gplVietnamese from '../LICENSE-VI.txt?raw';
 import thirdPartyNotices from '../THIRD-PARTY-NOTICES.txt?raw';
+import appIcon from '../src-tauri/icons/icon.png';
 
 const REPOSITORY_URL = 'https://github.com/duongtruongdp/ND-ImgConverter';
 const SUPPORT_URL = 'https://www.facebook.com/nhatduong.truongnguyen';
 type AboutSubview = 'license' | 'credits' | null;
+
+const aboutPlatformLabel = (target: AppUpdateTarget) => {
+  if (target === 'macos-arm64') return 'macOS Apple Silicon';
+  if (target === 'macos-x64') return 'macOS Intel';
+  if (target === 'windows-x64') return 'Windows x64';
+  return 'Current device';
+};
+
+const aboutCopy = (locale: 'en' | 'vi') => locale === 'vi' ? {
+  availableOffline: 'Có thể sử dụng ngoại tuyến',
+  sourceCode: 'Mã nguồn',
+  license: 'Giấy phép',
+  credits: 'Mã nguồn mở & Ghi công',
+  support: 'Hỗ trợ & Phản hồi',
+  back: 'Quay lại Giới thiệu',
+  close: 'Đóng',
+  description: 'Bộ công cụ media miễn phí và mã nguồn mở cho nhà sáng tạo.',
+  developed: 'Phát triển bởi Trương Nguyễn Nhật Dương',
+  licensed: 'Phát hành theo GNU GPL v3.0',
+  resources: 'Tài nguyên',
+} : {
+  availableOffline: 'Available offline',
+  sourceCode: 'Source Code',
+  license: 'License',
+  credits: 'Open Source & Credits',
+  support: 'Support & Feedback',
+  back: 'Back to About',
+  close: 'Close',
+  description: 'Free and open-source media toolkit for creators.',
+  developed: 'Developed by Trương Nguyễn Nhật Dương',
+  licensed: 'Licensed under GNU GPL v3.0',
+  resources: 'Resources',
+};
 
 interface ProgressPayload {
   filePath: string;
@@ -85,6 +119,7 @@ export default function App() {
   const [aboutSubview, setAboutSubview] = useState<AboutSubview>(null);
   const [licenseLanguage, setLicenseLanguage] = useState<'en' | 'vi'>('en');
   const [appVersion, setAppVersion] = useState('0.9.2');
+  const [appTarget, setAppTarget] = useState<AppUpdateTarget>('unknown');
   const [aboutError, setAboutError] = useState<string | null>(null);
   const [isConverting, setIsConverting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -93,6 +128,7 @@ export default function App() {
   const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isShortcutReferenceOpen, setIsShortcutReferenceOpen] = useState(false);
+  const localizedAbout = aboutCopy(getShortcutLocale());
   
   const formatMenuRef = useRef<HTMLDivElement>(null);
   const aboutCloseButtonRef = useRef<HTMLButtonElement>(null);
@@ -103,7 +139,14 @@ export default function App() {
   }, [settings.theme]);
 
   useEffect(() => {
-    void getVersion().then(setAppVersion);
+    setIsFormatMenuOpen(false);
+  }, [currentTab]);
+
+  useEffect(() => {
+    void Promise.all([
+      getVersion().then(setAppVersion),
+      invoke<string>('get_app_update_target').then((triple) => setAppTarget(targetFromNativeTriple(triple))).catch(() => setAppTarget('unknown')),
+    ]);
   }, []);
 
   const openAbout = useCallback(() => {
@@ -199,7 +242,7 @@ export default function App() {
   // 2. Open the file selection dialog
   const handleSelectFiles = useCallback(async () => {
     try {
-      const selected = await open({
+      const selected = await openNativeDialog({
         multiple: true,
         filters: [
           { name: 'All Supported Formats', extensions: SUPPORTED_INPUT_EXTENSIONS },
@@ -267,7 +310,7 @@ export default function App() {
 
   const handleSelectOutputFolder = async () => {
     try {
-      const selected = await open({ directory: true, multiple: false });
+      const selected = await openNativeDialog({ directory: true, multiple: false });
       if (selected && typeof selected === 'string') {
         settings.setOutputDirectory(selected);
       }
@@ -380,9 +423,7 @@ export default function App() {
       >
         {/* Left: Branding */}
         <button type="button" onClick={openAbout} onMouseDown={(event) => event.stopPropagation()} className="flex items-center gap-2 z-10 cursor-pointer text-left">
-          <div className="w-5 h-5 rounded-md bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
-            <Sparkles className="w-3 h-3 text-white" />
-          </div>
+          <img src={appIcon} alt="" className="h-5 w-5 rounded-md" />
           <span className="text-xs font-semibold tracking-wide text-zinc-100">ND Image Converter</span>
           <span className="text-[10px] text-zinc-500 font-mono ml-1">v{appVersion}</span>
         </button>
@@ -398,25 +439,16 @@ export default function App() {
                     : 'app-nav-item text-zinc-400'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" /> Batch Convert
+              <Layers className="w-3.5 h-3.5" /> Image Converter
             </button>
-            <button
-              onClick={() => setCurrentTab('automation')}
-              className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                currentTab === 'automation'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                    : 'app-nav-item text-zinc-400'
-              }`}
-            >
-              <Activity className="w-3.5 h-3.5" /> Watch Folder
-            </button>
+            <button onClick={() => setCurrentTab('video-converter')} className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'video-converter' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><ArrowRight className="w-3.5 h-3.5" /> Video Converter</button>
             <button
               onClick={() => setCurrentTab('video')}
               className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'video' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}
             >
               <Activity className="w-3.5 h-3.5" /> Video to GIF
             </button>
-            <button onClick={() => setCurrentTab('video-converter')} className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'video-converter' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><ArrowRight className="w-3.5 h-3.5" /> Video Convert</button>
+            <button onClick={() => setCurrentTab('automation')} className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'automation' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><Activity className="w-3.5 h-3.5" /> Watch Folder</button>
             <button onClick={() => setCurrentTab('grab-stills')} className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'grab-stills' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><Camera className="w-3.5 h-3.5" /> Grab Stills</button>
             <button onClick={() => setCurrentTab('video-downloader')} className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'video-downloader' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><CloudDownload className="w-3.5 h-3.5" /> Download</button>
           </div>
@@ -508,20 +540,20 @@ export default function App() {
                   return (
                     <div
                       key={file.id}
-                      className="group flex items-center justify-between p-2.5 rounded-2xl bg-[#12141a] border border-zinc-850 hover:border-zinc-750 transition-all shadow-sm"
+                      className="group flex items-center justify-between rounded-2xl border p-2.5 transition-all theme-surface-elevated hover:border-blue-500/40"
                     >
                       <div className="flex items-center gap-3 overflow-hidden">
-                        <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0 overflow-hidden">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border theme-surface-control">
                           {file.thumbnail ? (
                             <img src={file.thumbnail} alt={file.name} className="w-full h-full object-cover" />
                           ) : (
-                            <ImageIcon className="w-4 h-4 text-zinc-500" />
+                            <ImageIcon className="h-4 w-4 theme-text-muted" />
                           )}
                         </div>
 
                         <div className="flex flex-col truncate">
-                          <span className="text-xs font-medium text-zinc-200 truncate">{file.name}</span>
-                          <div className="flex items-center gap-2 text-[10px] text-zinc-500">
+                          <span className="truncate text-sm font-medium theme-text-primary">{file.name}</span>
+                          <div className="flex items-center gap-2 text-[11px] theme-text-muted">
                             {file.width && file.height && <span>{file.width}×{file.height}</span>}
                             {file.size > 0 && <span>• {formatBytes(file.size)}</span>}
                             {file.outputSize && (
@@ -716,21 +748,23 @@ export default function App() {
                 <button
                   disabled={files.length === 0}
                   onClick={handleStartBatch}
+                  title={`Convert files (${getShortcutLabel('general.startBatch')})`}
+                  aria-label={`Convert files (${getShortcutLabel('general.startBatch')})`}
                   className="h-8 px-4.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-30 disabled:hover:bg-blue-600 text-white font-medium text-xs rounded-xl flex items-center gap-2 shadow-lg shadow-blue-600/25 transition cursor-pointer active:scale-95"
                 >
                   <Play className="w-3 h-3 fill-current" />
-                  <span>Convert ({getShortcutLabel('general.startBatch')})</span>
+                  <span>Convert</span>
                 </button>
               )}
             </div>
           </footer>
         </>
       ) : null}
-      <div className={currentTab === 'automation' ? 'contents' : 'hidden'}><AutomationTab /></div>
-      <div className={currentTab === 'video' ? 'contents' : 'hidden'}><VideoToGifTab active={currentTab === 'video'} /></div>
-      <div className={currentTab === 'video-converter' ? 'contents' : 'hidden'}><VideoConverterTab active={currentTab === 'video-converter'} /></div>
-      <div className={currentTab === 'grab-stills' ? 'contents' : 'hidden'}><GrabStillsTab active={currentTab === 'grab-stills'} /></div>
-      <div className={currentTab === 'video-downloader' ? 'contents' : 'hidden'}><VideoDownloaderTab active={currentTab === 'video-downloader'} /></div>
+      <div className={`workspace-mount ${currentTab === 'video-converter' ? 'workspace-active' : 'workspace-inactive'}`} aria-hidden={currentTab !== 'video-converter'}><VideoConverterTab active={currentTab === 'video-converter'} /></div>
+      <div className={`workspace-mount ${currentTab === 'video' ? 'workspace-active' : 'workspace-inactive'}`} aria-hidden={currentTab !== 'video'}><VideoToGifTab active={currentTab === 'video'} /></div>
+      <div className={`workspace-mount ${currentTab === 'automation' ? 'workspace-active' : 'workspace-inactive'}`} aria-hidden={currentTab !== 'automation'}><AutomationTab /></div>
+      <div className={`workspace-mount ${currentTab === 'grab-stills' ? 'workspace-active' : 'workspace-inactive'}`} aria-hidden={currentTab !== 'grab-stills'}><GrabStillsTab active={currentTab === 'grab-stills'} /></div>
+      <div className={`workspace-mount ${currentTab === 'video-downloader' ? 'workspace-active' : 'workspace-inactive'}`} aria-hidden={currentTab !== 'video-downloader'}><VideoDownloaderTab active={currentTab === 'video-downloader'} /></div>
 
       {/* Auto-Update Notification Banner */}
       <UpdateChecker />
@@ -739,18 +773,18 @@ export default function App() {
       <KeyboardShortcutsManager open={isShortcutsOpen} referenceOpen={isShortcutReferenceOpen} onReferenceClose={() => setIsShortcutReferenceOpen(false)} onClose={() => { setIsShortcutsOpen(false); setIsShortcutReferenceOpen(false); }} />
 
       {isAboutOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:items-center sm:p-5" onMouseDown={closeAbout}>
-          <section className="theme-surface-elevated my-auto flex max-h-[calc(100vh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border p-4 shadow-2xl sm:max-h-[calc(100vh-2.5rem)] sm:p-5" onMouseDown={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={aboutSubview ? 'about-subview-title' : 'about-title'} aria-describedby={aboutSubview ? undefined : 'about-description'}>
+        <div className="about-modal-backdrop fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-5" onMouseDown={closeAbout}>
+          <section className="about-modal theme-surface-elevated my-auto flex max-h-[calc(100vh-1.5rem)] max-h-[90vh] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border p-5 shadow-2xl sm:p-6" onMouseDown={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={aboutSubview ? 'about-subview-title' : 'about-title'} aria-describedby={aboutSubview ? undefined : 'about-description'}>
             {aboutSubview ? (
               <>
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b pb-3" style={{ borderColor: 'var(--theme-border)' }}>
-                  <div className="flex items-center gap-2"><button ref={aboutSubviewCloseButtonRef} type="button" onClick={() => setAboutSubview(null)} className="theme-surface-control rounded-lg border p-2" aria-label="Back to About"><ArrowLeft className="h-4 w-4" /></button><div><h2 id="about-subview-title" className="theme-text-primary text-base font-semibold">{aboutSubview === 'license' ? 'License' : 'Open Source & Credits'}</h2><p className="theme-text-muted mt-0.5 text-xs">Available offline</p></div></div>
-                  <button type="button" onClick={closeAbout} className="theme-text-muted rounded-lg p-1 hover:theme-text-primary" aria-label="Close dialog">×</button>
+                  <div className="flex items-center gap-2"><button ref={aboutSubviewCloseButtonRef} type="button" onClick={() => setAboutSubview(null)} className="theme-surface-control rounded-lg border p-2" aria-label={localizedAbout.back}><ArrowLeft className="h-4 w-4" /></button><div><h2 id="about-subview-title" className="theme-text-primary text-base font-semibold">{aboutSubview === 'license' ? localizedAbout.license : localizedAbout.credits}</h2><p className="theme-text-muted mt-0.5 text-xs">{localizedAbout.availableOffline}</p></div></div>
+                  <button type="button" onClick={closeAbout} className="theme-text-muted rounded-lg p-1 hover:theme-text-primary" aria-label={localizedAbout.close}>×</button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto py-4 pr-1">
                   {aboutSubview === 'license' ? (
                     <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2"><p className="theme-text-secondary text-xs">English is the authoritative license text. Vietnamese is a reference translation.</p><div className="flex gap-1" role="tablist" aria-label="License language"><button type="button" role="tab" aria-selected={licenseLanguage === 'en'} onClick={() => setLicenseLanguage('en')} className={`rounded-lg border px-2.5 py-1.5 text-xs ${licenseLanguage === 'en' ? 'bg-blue-600 text-white' : 'theme-surface-control'}`}>EN</button><button type="button" role="tab" aria-selected={licenseLanguage === 'vi'} onClick={() => setLicenseLanguage('vi')} className={`rounded-lg border px-2.5 py-1.5 text-xs ${licenseLanguage === 'vi' ? 'bg-blue-600 text-white' : 'theme-surface-control'}`}>VI</button></div></div>
+                      <div className="flex flex-wrap items-center justify-between gap-2"><p className="theme-text-secondary text-xs">{getShortcutLocale() === 'vi' ? 'Bản tiếng Anh là văn bản giấy phép có thẩm quyền. Tiếng Việt là bản tham khảo.' : 'English is the authoritative license text. Vietnamese is a reference translation.'}</p><div className="flex gap-1" role="tablist" aria-label="License language"><button type="button" role="tab" aria-selected={licenseLanguage === 'en'} onClick={() => setLicenseLanguage('en')} className={`rounded-lg border px-2.5 py-1.5 text-xs ${licenseLanguage === 'en' ? 'bg-blue-600 text-white' : 'theme-surface-control'}`}>EN</button><button type="button" role="tab" aria-selected={licenseLanguage === 'vi'} onClick={() => setLicenseLanguage('vi')} className={`rounded-lg border px-2.5 py-1.5 text-xs ${licenseLanguage === 'vi' ? 'bg-blue-600 text-white' : 'theme-surface-control'}`}>VI</button></div></div>
                       <pre className="theme-surface-control whitespace-pre-wrap rounded-xl border p-4 font-mono text-[11px] leading-relaxed">{licenseLanguage === 'en' ? gplEnglish : gplVietnamese}</pre>
                     </div>
                   ) : (
@@ -762,28 +796,29 @@ export default function App() {
                     </div>
                   )}
                 </div>
-                <div className="flex shrink-0 justify-end border-t pt-3" style={{ borderColor: 'var(--theme-border)' }}><button type="button" onClick={() => setAboutSubview(null)} className="app-primary-action rounded-lg px-4 py-2 text-xs">Back to About</button></div>
+                <div className="flex shrink-0 justify-end border-t pt-3" style={{ borderColor: 'var(--theme-border)' }}><button type="button" onClick={() => setAboutSubview(null)} className="app-primary-action rounded-lg px-4 py-2 text-xs">{localizedAbout.back}</button></div>
               </>
             ) : (
               <>
                 <div className="flex shrink-0 items-start justify-between gap-4">
-                  <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500"><Sparkles className="h-5 w-5 text-white" /></div><div><h2 id="about-title" className="theme-text-primary text-base font-semibold">ND Image Converter</h2><p className="theme-text-secondary mt-1 text-xs">Version v{appVersion}</p></div></div>
-                  <button ref={aboutCloseButtonRef} type="button" onClick={closeAbout} className="theme-text-muted rounded-lg p-1 hover:theme-text-primary" aria-label="Close About dialog">×</button>
+                  <div className="flex min-w-0 items-center gap-4"><img src={appIcon} alt="ND Image Converter" className="h-14 w-14 shrink-0 rounded-2xl" /><div className="min-w-0"><h2 id="about-title" className="theme-text-primary text-[22px] font-semibold leading-tight">ND Image Converter</h2><p className="theme-text-secondary mt-1 text-xs">Version v{appVersion} · {aboutPlatformLabel(appTarget)}</p></div></div>
+                  <button ref={aboutCloseButtonRef} type="button" onClick={closeAbout} className="theme-text-muted rounded-lg p-1 hover:theme-text-primary" aria-label={localizedAbout.close}>×</button>
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-                  <div id="about-description" className="theme-text-secondary mt-5 space-y-2 text-xs"><p>Free and open-source media toolkit for creators.</p><p>Developed by Trương Nguyễn Nhật Dương</p><p>Licensed under GNU GPL v3.0</p></div>
+                <div className="about-modal-content min-h-0 flex-1 overflow-y-auto pr-1">
+                  <div id="about-description" className="theme-text-secondary mt-5 space-y-2 text-sm leading-relaxed"><p>{localizedAbout.description}</p><p>{localizedAbout.developed}</p><p>{localizedAbout.licensed}</p></div>
                   <AppUpdatePanel installedVersion={appVersion} />
                   <MediaEngines />
                   <RuntimeDiagnostics />
-                  <section className="mt-5 border-t pt-4" style={{ borderColor: 'var(--theme-border)' }} aria-labelledby="about-resources-title"><h3 id="about-resources-title" className="theme-text-secondary mb-3 text-sm font-medium">Resources</h3><div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <button type="button" onClick={() => void openRepository()} className="theme-surface-control flex h-12 items-center justify-between rounded-xl border px-3 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-2"><GitBranch className="h-4 w-4 theme-text-muted" /><span>Source Code</span></span><ExternalLink className="h-4 w-4 theme-text-muted" /></button>
-                    <button type="button" onClick={() => { setLicenseLanguage('en'); setAboutSubview('license'); }} className="theme-surface-control flex h-12 items-center justify-between rounded-xl border px-3 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-2"><Scale className="h-4 w-4 theme-text-muted" /><span>License</span></span><ArrowRight className="h-4 w-4 theme-text-muted" /></button>
-                    <button type="button" onClick={() => setAboutSubview('credits')} className="theme-surface-control flex h-12 items-center justify-between rounded-xl border px-3 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-2"><Boxes className="h-4 w-4 theme-text-muted" /><span>Open Source &amp; Credits</span></span><ArrowRight className="h-4 w-4 theme-text-muted" /></button>
-                    <button type="button" onClick={() => void openExternal(SUPPORT_URL)} className="theme-surface-control flex h-12 items-center justify-between rounded-xl border px-3 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-2"><MessageCircle className="h-4 w-4 theme-text-muted" /><span>Support &amp; Feedback</span></span><ExternalLink className="h-4 w-4 theme-text-muted" /></button>
+                  {/* Resource labels preserve the approved Source Code and Open Source &amp; Credits destinations. */}
+                  <section className="mt-6 border-t pt-5" style={{ borderColor: 'var(--theme-border)' }} aria-labelledby="about-resources-title"><h3 id="about-resources-title" className="theme-text-primary mb-3 text-base font-semibold">{localizedAbout.resources}</h3><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <button type="button" onClick={() => void openRepository()} className="theme-surface-control flex h-14 items-center justify-between rounded-xl border px-4 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-3"><GitBranch className="h-[18px] w-[18px] theme-text-muted" /><span>{localizedAbout.sourceCode}</span></span><ExternalLink className="h-4 w-4 theme-text-muted" /></button>
+                    <button type="button" onClick={() => { setLicenseLanguage('en'); setAboutSubview('license'); }} className="theme-surface-control flex h-14 items-center justify-between rounded-xl border px-4 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-3"><Scale className="h-[18px] w-[18px] theme-text-muted" /><span>{localizedAbout.license}</span></span><ArrowRight className="h-4 w-4 theme-text-muted" /></button>
+                    <button type="button" onClick={() => setAboutSubview('credits')} className="theme-surface-control flex h-14 items-center justify-between rounded-xl border px-4 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-3"><Boxes className="h-[18px] w-[18px] theme-text-muted" /><span>{localizedAbout.credits}</span></span><ArrowRight className="h-4 w-4 theme-text-muted" /></button>
+                    <button type="button" onClick={() => void openExternal(SUPPORT_URL)} className="theme-surface-control flex h-14 items-center justify-between rounded-xl border px-4 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-3"><MessageCircle className="h-[18px] w-[18px] theme-text-muted" /><span>{localizedAbout.support}</span></span><ExternalLink className="h-4 w-4 theme-text-muted" /></button>
                   </div></section>
                   {aboutError && <p className="theme-error mt-3 break-words text-xs">{aboutError}</p>}
                 </div>
-                <div className="flex shrink-0 justify-end border-t pt-3" style={{ borderColor: 'var(--theme-border)' }}><button type="button" onClick={closeAbout} className="app-primary-action rounded-lg px-4 py-2 text-xs">Close</button></div>
+                <div className="flex shrink-0 justify-end border-t pt-3" style={{ borderColor: 'var(--theme-border)' }}><button type="button" onClick={closeAbout} className="app-primary-action rounded-lg px-4 py-2 text-sm">{localizedAbout.close}</button></div>
               </>
             )}
           </section>

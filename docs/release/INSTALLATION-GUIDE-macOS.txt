@@ -25,3 +25,13 @@ TIẾNG VIỆT
 Support / Hỗ trợ: https://www.facebook.com/nhatduong.truongnguyen
 License and notices / License và notices: LICENSE, LICENSE-VI.txt,
 LICENSE-GUIDE.txt, THIRD-PARTY-NOTICES.txt.
+
+OPTIONAL HOMEBREW / HOMEBREW TÙY CHỌN
+Homebrew distribution is not published yet. After the official Stable Cask is
+published, the supported commands are:
+  brew install --cask duongtruongdp/tap/nd-image-converter
+  brew upgrade --cask nd-image-converter
+  brew uninstall --cask nd-image-converter
+Homebrew is optional, does not update Media Engines, and does not bypass
+Gatekeeper or notarization requirements. Ordinary uninstall does not delete
+user-created media or application data. Do not use `zap` cleanup implicitly.

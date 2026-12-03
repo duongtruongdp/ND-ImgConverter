@@ -11,9 +11,10 @@ mockup or browser approximation.
 - Fixture: synthetic `testsrc2` image/video files in a disposable `/tmp` folder
 - Capture date: 2026-12-03 (Asia/Ho_Chi_Minh)
 
-Captured views (10/14):
+Captured views (10/16 target):
 
-- `Light/01-Batch-Convert.png` and `Dark/01-Batch-Convert.png` — three real
+- `Light/01-Batch-Convert.png` and `Dark/01-Batch-Convert.png` — historical
+  filenames for the accepted Image Converter workspace, with three real
   synthetic images loaded in the conversion queue.
 - `Light/03-Video-to-GIF.png` and `Dark/03-Video-to-GIF.png` — real synthetic
   video, refined timeline, and two queued clips.
@@ -25,9 +26,10 @@ Captured views (10/14):
   v0.9.2 About dialog with the refined Resources grid, scrollable content, and
   dedicated Close footer.
 
-Not captured in this bounded session: Watch Folder and Grab Stills in both
-themes. Those two workspaces hit an unstable native folder/file chooser. No
-placeholder or fabricated screenshot is included for those states.
+Not captured in this bounded session: Watch Folder, Grab Stills and Keyboard
+Shortcuts in both themes. The existing Image Converter pair should also be
+reviewed after the final workflow restoration. Those captures require bounded
+native QA; no placeholder or fabricated screenshot is included.
 
 Keep personal paths, credentials, private media, and unrelated desktop content
 out of any future capture. Do not replace these files with generated images.

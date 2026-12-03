@@ -40,18 +40,23 @@ Tác giả: **Trương Nguyễn Nhật Dương**.
 
 ## Quy trình sử dụng
 
-- **Batch Convert:** chọn file/thư mục, đặt format, quality và resize rồi
+- **Image Converter:** chọn file/thư mục, đặt format, quality và resize rồi
   chạy batch cục bộ; file có sẵn không bị ghi đè âm thầm.
 - **Watch Folder:** chọn thư mục theo dõi và profile; file mới được xử lý khi
   watcher đang bật.
 - **Video to GIF:** mở video, kéo hoặc nhập In/Out, dùng `I`/`O`, thêm nhiều
   clip độc lập vào queue rồi render bằng FFmpeg.
-- **Video Convert:** chọn container/codec và tùy chọn audio, sau đó xuất bằng
+- **Video Converter:** chọn container/codec và tùy chọn audio, sau đó xuất bằng
   FFmpeg được đóng gói.
 - **Grab Stills:** dùng Play/Pause, seek bar, Previous/Next frame rồi xuất
   timestamp thành JPEG, PNG hoặc WEBP.
 - **Universal Downloader:** dán URL công khai hợp lệ, phân tích format và
   tải khi người dùng chủ động. Chỉ workflow này cần network tới dịch vụ media.
+
+Thứ tự điều hướng là Image Converter, Video Converter, Video to GIF, Watch
+Folder, Grab Stills và Download. Bản local đã feature-freeze cũng gồm
+Keyboard Shortcuts Manager, profile tùy chỉnh, Global Hotkeys an toàn,
+About/Update Center và Media Engine Updates có chữ ký.
 
 ## App Updates và Media Engine Updates
 
@@ -59,6 +64,22 @@ Tác giả: **Trương Nguyễn Nhật Dương**.
 kiến trúc. **Media Engine Updates** dùng manifest riêng có chữ ký, kiểm tra
 artifact, kích hoạt nguyên tử và có Restore Previous. Không có cài executable
 âm thầm.
+
+### Phân phối Homebrew tùy chọn
+
+Phân phối Homebrew sẽ dùng tap dùng chung `duongtruongdp/tap`, nhưng hiện chưa
+được công bố. Không chạy các lệnh dưới đây trước khi release Stable v0.9.2 và
+Cask chính thức đã được công bố, kiểm tra URL và SHA-256.
+
+```bash
+brew install --cask duongtruongdp/tap/nd-image-converter
+brew upgrade --cask nd-image-converter
+brew uninstall --cask nd-image-converter
+```
+
+Homebrew là tùy chọn và không cài hoặc cập nhật FFmpeg, FFprobe, yt-dlp,
+gallery-dl hay bgutil-pot. App Updates và Media Engine Updates vẫn độc lập.
+Homebrew không bỏ qua cảnh báo Gatekeeper hoặc yêu cầu notarization của macOS.
 
 ## Phím tắt
 

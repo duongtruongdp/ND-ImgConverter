@@ -2,6 +2,28 @@
 
 All notable changes and feature releases for **ND Image Converter** are documented in this file.
 
+## [v0.9.2] - Draft / Feature Freeze
+
+This is a draft release record. v0.9.2 has no public GitHub Release or tag yet.
+
+### Added
+- Multi-source Video to GIF with a unified global timeline, independent and cross-source GIF rendering, canvas normalization, immutable queue snapshots, collision-safe naming and source-aware navigation.
+- Keyboard Shortcuts Manager with compact Quick Reference and Customize views, named profiles, import/export, workspace filtering and safe opt-in Global Hotkeys.
+- Homebrew installation-method detection and Stable-only Cask guidance; official Tap/Cask publication remains pending verified Stable release assets.
+- App Update Center Stable/Beta selection, architecture-aware installer selection and separate signed Media Engine Updates.
+
+### Improved
+- Timeline alignment, zoom persistence, frame navigation, queue state/progress presentation and native file/folder picker responsiveness.
+- Workspace state preservation and clean workspace switching across Image Converter, Video Converter, Video to GIF, Watch Folder, Grab Stills and Download.
+- Image Converter original full-width batch workflow, Bottom Conversion Toolbar, Quality Slider and Quality Analyzer.
+- Video Converter settings/queue layout, Render All footer, semantic status styling and shared slider presentation.
+- About/Update Center hierarchy, application icon consistency and Light/Dark visual consistency.
+
+### Distribution notes
+- Owner acceptance is recorded locally as A5/A6 closed; A6-R3 was accepted 17/17.
+- The canonical local build is macOS ARM64 `0.9.2`, ad-hoc signed and not notarized.
+- Cross-platform packaging, installer verification, Stable release publication and Homebrew publication remain G4.2-B/G4.2-C gates.
+
 ## [v0.9.1] - 2026-11-22
 
 ### Fixed

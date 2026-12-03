@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { listen } from '@tauri-apps/api/event';
-import { open } from '@tauri-apps/plugin-dialog';
 import { ArrowRightLeft, ChevronDown, FolderOpen, Loader2, Trash2, X } from 'lucide-react';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { VIDEO_CODECS, VIDEO_FPS_OPTIONS, VIDEO_OUTPUT_FORMATS } from '../../types/video';
@@ -10,11 +9,14 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { getRenderQueueCopy } from './renderQueueCopy';
 import { useShortcutHandlers } from '../../shortcuts/useShortcutHandlers';
 import { getVideoDialogFilter, supportedVideoPath } from './videoPicker';
+import { openNativeDialog } from '../ui/nativeDialog';
 
 type VideoInfo = { path: string; duration: number; width: number; height: number; codec: string };
 type VideoItem = VideoInfo & { status: 'ready' | 'converting' | 'completed' | 'failed'; error?: string };
 type MenuKind = 'format' | 'codec' | 'fps';
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+const videoStatusLabel = (status: VideoItem['status']) => status === 'ready' ? 'Ready' : status === 'converting' ? 'Converting' : status === 'completed' ? 'Completed' : 'Error';
+const videoStatusClass = (status: VideoItem['status']) => status === 'ready' ? 'app-status-ready' : status === 'converting' ? 'border-blue-500/30 bg-blue-500/10 text-blue-300' : status === 'completed' ? 'app-status-done' : 'border-red-500/30 bg-red-500/10 text-red-300';
 
 export const VideoConverterTab = ({ active = true }: { active?: boolean }) => {
   const settings = useSettingsStore();
@@ -59,14 +61,14 @@ export const VideoConverterTab = ({ active = true }: { active?: boolean }) => {
     if (pickerOpen.current) return;
     pickerOpen.current = true;
     try {
-      const selected = await open({ multiple: true, filters: [getVideoDialogFilter()] });
+      const selected = await openNativeDialog({ multiple: true, filters: [getVideoDialogFilter()] });
       if (Array.isArray(selected)) await addVideos(selected);
     } finally {
       pickerOpen.current = false;
     }
   };
   const chooseOutputDirectory = async () => {
-    const selected = await open({ directory: true, multiple: false });
+    const selected = await openNativeDialog({ directory: true, multiple: false });
     if (typeof selected === 'string') setOutputDirectory(selected);
   };
   const convert = async () => {
@@ -95,13 +97,39 @@ export const VideoConverterTab = ({ active = true }: { active?: boolean }) => {
   }, active && !clearQueueOpen);
   const menu = (kind: MenuKind, value: string, label: string, options: Array<{ value: string; label: string }>, setValue: (value: string) => void, disabled = false) => <div className="relative min-w-0"><span className={`text-xs ${disabled ? 'text-zinc-600' : 'text-zinc-400'}`}>{label}</span><button type="button" disabled={disabled} onClick={() => setOpenMenu(openMenu === kind ? null : kind)} className={`theme-surface-control mt-1 h-10 w-full rounded-xl border px-3 text-xs flex items-center justify-between transition focus:outline-none focus:border-blue-500 ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}><span className="uppercase tracking-wide truncate">{options.find((option) => option.value === value)?.label}</span><ChevronDown className="w-3.5 h-3.5 shrink-0 text-zinc-500" /></button>{openMenu === kind && !disabled && <div className="theme-surface-elevated absolute z-20 mt-1 w-full rounded-xl border p-1.5 shadow-2xl">{options.map((option) => <button type="button" key={option.value} onClick={() => { setValue(option.value); setOpenMenu(null); }} className={`theme-option w-full rounded-lg px-3 py-2 text-left text-xs transition ${option.value === value ? 'bg-blue-600 text-white' : ''}`}>{option.label}</button>)}</div>}</div>;
 
-  return <main className="flex-1 overflow-y-auto p-6 max-w-5xl mx-auto w-full"><div className="bg-[#12141a] border border-zinc-800/80 rounded-3xl p-6 space-y-6">
-    <div className="flex items-center justify-between"><div><h2 className="text-sm font-semibold flex items-center gap-2"><ArrowRightLeft className="w-4 h-4 text-blue-400" /> Video Converter</h2><p className="text-xs text-zinc-500 mt-1">Convert H.264/H.265 MP4, MOV, MKV and WebM files locally.</p></div><button onClick={choose} className="px-3 py-2 rounded-xl bg-blue-600 text-xs font-medium flex items-center gap-2"><FolderOpen className="w-3.5 h-3.5" /> Choose videos</button></div>
-    <section className="space-y-3" aria-labelledby="video-render-queue-title">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 id="video-render-queue-title" className="text-sm font-semibold">Render Queue</h3><p className="mt-1 text-xs text-zinc-500">{videos.length} {videos.length === 1 ? 'item' : 'items'}</p></div><div className="flex items-center gap-2"><button type="button" onClick={clearCompleted} disabled={queueBusy || !videos.some((video) => video.status === 'completed')} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-40">Clear completed</button><button type="button" onClick={requestClearQueue} disabled={queueBusy || videos.length === 0} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="w-3.5 h-3.5" /> {queueCopy.clearAll}</button>{videos.length > 0 && <button type="button" onClick={convert} disabled={queueBusy} className="px-3 py-2 rounded-lg bg-blue-600 disabled:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5">{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{busy ? 'Rendering…' : 'Render All'}</button>}</div></div>
-      {videos.length ? <div className="space-y-2">{videos.map((video) => <div key={video.path} className="app-info-surface flex items-center justify-between p-3 rounded-xl text-xs"><div className="min-w-0"><div className="font-medium truncate">{video.path.split('/').pop()}</div><div className="text-[10px] text-zinc-500 font-mono">{video.codec} · {video.width}×{video.height} · {duration(video.duration)} · {video.status}</div>{video.error && <div className="text-[10px] text-red-400 truncate">{video.error}</div>}</div><button type="button" disabled={queueBusy} onClick={() => setVideos((current) => current.filter((item) => item.path !== video.path))} className="p-1 text-zinc-400 hover:text-red-400 disabled:opacity-40" aria-label={`Remove ${video.path.split('/').pop()}`}><X className="w-3.5 h-3.5" /></button></div>)}</div> : <div onClick={choose} className="h-32 border border-dashed border-zinc-700 rounded-2xl flex items-center justify-center text-xs text-zinc-500 cursor-pointer">Drop videos here or choose files</div>}
-    </section>
-    {videos.length > 0 && <><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{menu('format', settings.videoOutputFormat, 'Output format', VIDEO_OUTPUT_FORMATS.map((format) => ({ value: format, label: format })), (value) => settings.setVideoProfile({ videoOutputFormat: value as typeof settings.videoOutputFormat }))}{menu('codec', settings.videoCodec, 'Video codec', VIDEO_CODECS.map((codec) => ({ value: codec.value, label: codec.label })), (value) => settings.setVideoProfile({ videoCodec: value as typeof settings.videoCodec }))}<label className="text-xs text-zinc-400">Quality ({settings.videoQuality})<input type="range" min="1" max="100" value={settings.videoQuality} onChange={(e) => settings.setVideoProfile({ videoQuality: Number(e.target.value) })} className="mt-3 w-full accent-blue-500" /></label><div className="text-xs text-zinc-400"><span>Output folder</span><button type="button" onClick={chooseOutputDirectory} className="theme-surface-control mt-1 w-full h-10 rounded-xl border px-3 text-left text-xs truncate transition">{outputDirectory || 'Same as input'}</button></div></div><div className="flex flex-wrap items-end gap-3 text-xs text-zinc-300"><label className="flex items-center gap-2 h-10"><input type="checkbox" checked={settings.videoForceCfr} onChange={(e) => settings.setVideoProfile({ videoForceCfr: e.target.checked })} /> Convert VFR to CFR</label>{menu('fps', settings.videoTargetFps, 'Target FPS', VIDEO_FPS_OPTIONS.map((fps) => ({ value: fps, label: `${fps} FPS` })), (value) => settings.setVideoProfile({ videoTargetFps: value }), !settings.videoForceCfr)}<label className="flex items-center gap-2 h-10"><input type="checkbox" checked={settings.videoAudio} onChange={(e) => settings.setVideoProfile({ videoAudio: e.target.checked })} /> Preserve audio</label></div>{progress && <p className="text-xs text-blue-400">{progress}</p>}{message && <p className="text-xs text-zinc-400">{message}</p>}</>}
-    </div><ConfirmDialog open={clearQueueOpen} title={queueCopy.confirmTitle} message={queueCopy.confirmMessage(videos.length)} cancelLabel={queueCopy.cancel} confirmLabel={queueCopy.clearAll} onCancel={() => setClearQueueOpen(false)} onConfirm={confirmClearQueue} />
-  </main>;
+  return (
+    <main className="video-converter-workspace flex-1 overflow-y-auto p-6 w-full">
+      <div className="video-converter-shell theme-surface-elevated mx-auto flex w-full max-w-5xl flex-col gap-5 rounded-3xl border p-6">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="flex items-center gap-2 text-base font-semibold theme-text-primary"><ArrowRightLeft className="h-4 w-4 text-blue-400" /> Video Converter</h2><p className="mt-1 text-sm theme-text-muted">Convert H.264/H.265 MP4, MOV, MKV and WebM files locally.</p></div>
+          <button onClick={choose} className="app-primary-action flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium"><FolderOpen className="h-3.5 w-3.5" /> Choose videos</button>
+        </header>
+
+        {videos.length > 0 && <section className="video-converter-settings theme-surface-muted rounded-2xl border p-4" aria-labelledby="video-settings-title">
+          <h3 id="video-settings-title" className="text-sm font-semibold theme-text-primary">Conversion Settings</h3>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {menu('format', settings.videoOutputFormat, 'Output format', VIDEO_OUTPUT_FORMATS.map((format) => ({ value: format, label: format })), (value) => settings.setVideoProfile({ videoOutputFormat: value as typeof settings.videoOutputFormat }))}
+            {menu('codec', settings.videoCodec, 'Video codec', VIDEO_CODECS.map((codec) => ({ value: codec.value, label: codec.label })), (value) => settings.setVideoProfile({ videoCodec: value as typeof settings.videoCodec }))}
+            <label className="min-w-0 text-xs theme-text-secondary">Quality <span className="theme-text-primary">{settings.videoQuality}</span><input type="range" min="1" max="100" value={settings.videoQuality} onChange={(event) => settings.setVideoProfile({ videoQuality: Number(event.target.value) })} className="app-shared-slider mt-1 w-full" style={{ '--slider-progress': `${settings.videoQuality}%` } as CSSProperties} /></label>
+            <div className="min-w-0 text-xs theme-text-secondary"><span>Output folder</span><button type="button" onClick={chooseOutputDirectory} className="theme-surface-control mt-1 h-10 w-full truncate rounded-xl border px-3 text-left text-xs transition">{outputDirectory || 'Same as input'}</button></div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-end gap-3 text-sm theme-text-secondary">
+            <label className="flex h-10 items-center gap-2"><input type="checkbox" checked={settings.videoForceCfr} onChange={(event) => settings.setVideoProfile({ videoForceCfr: event.target.checked })} /> Convert VFR to CFR</label>
+            {menu('fps', settings.videoTargetFps, 'Target FPS', VIDEO_FPS_OPTIONS.map((fps) => ({ value: fps, label: `${fps} FPS` })), (value) => settings.setVideoProfile({ videoTargetFps: value }), !settings.videoForceCfr)}
+            <label className="flex h-10 items-center gap-2"><input type="checkbox" checked={settings.videoAudio} onChange={(event) => settings.setVideoProfile({ videoAudio: event.target.checked })} /> Preserve audio</label>
+          </div>
+          {progress && <p className="mt-3 text-sm text-blue-400">{progress}</p>}
+          {message && <p className="mt-2 text-sm theme-text-secondary">{message}</p>}
+        </section>}
+
+        <section className="video-converter-queue space-y-3" aria-labelledby="video-render-queue-title">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 id="video-render-queue-title" className="text-base font-semibold theme-text-primary">Render Queue</h3><p className="mt-1 text-sm theme-text-muted">{videos.length} {videos.length === 1 ? 'item' : 'items'}</p></div><div className="flex items-center gap-2"><button type="button" onClick={clearCompleted} disabled={queueBusy || !videos.some((video) => video.status === 'completed')} className="theme-surface-control h-9 rounded-lg border px-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-40">Clear completed</button><button type="button" onClick={requestClearQueue} disabled={queueBusy || videos.length === 0} className="theme-surface-control flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /> {queueCopy.clearAll}</button></div></div>
+          {videos.length ? <div className="space-y-2">{videos.map((video) => <div key={video.path} className="app-info-surface flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 text-sm"><div className="min-w-0"><div className="truncate font-medium theme-text-primary">{video.path.split('/').pop()}</div><div className="mt-1 truncate font-mono text-xs theme-text-muted">{video.codec} · {video.width}×{video.height} · {duration(video.duration)}</div>{video.error && <div className="truncate text-xs text-red-400">{video.error}</div>}</div><div className="flex items-center gap-2"><span className={`rounded-md border px-2 py-1 text-xs ${videoStatusClass(video.status)}`}>{videoStatusLabel(video.status)}</span><button type="button" disabled={queueBusy} onClick={() => setVideos((current) => current.filter((item) => item.path !== video.path))} className="rounded p-1 theme-text-muted hover:text-red-400 disabled:opacity-40" aria-label={`Remove ${video.path.split('/').pop()}`}><X className="h-3.5 w-3.5" /></button></div></div>)}</div> : <div onClick={choose} className="flex h-32 cursor-pointer items-center justify-center rounded-2xl border border-dashed text-sm theme-text-muted">Drop videos here or choose a file</div>}
+        </section>
+
+        <footer className="video-converter-footer theme-surface-muted flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"><span className="text-sm theme-text-muted">{videos.length ? `${videos.length} ${videos.length === 1 ? 'video' : 'videos'} queued` : 'No videos queued'}</span><button type="button" onClick={convert} disabled={queueBusy || videos.length === 0} className="app-primary-action flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-40">{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{busy ? 'Rendering…' : 'Render All'}</button></footer>
+      </div>
+      <ConfirmDialog open={clearQueueOpen} title={queueCopy.confirmTitle} message={queueCopy.confirmMessage(videos.length)} cancelLabel={queueCopy.cancel} confirmLabel={queueCopy.clearAll} onCancel={() => setClearQueueOpen(false)} onConfirm={confirmClearQueue} />
+    </main>
+  );
 };

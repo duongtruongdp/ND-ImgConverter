@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, RefreshCw, Terminal } from 'lucide-react';
+import { getShortcutLocale } from '../../shortcuts/shortcutRegistry';
 
 type RuntimeDiagnostic = {
   key: string;
@@ -28,6 +29,7 @@ const friendlySource = (source: string) => source === 'bundled' ? 'Bundled' : so
 const visibleVersion = (value: string) => value.split(/\r?\n/, 1)[0].replace(/^\S+\s+version\s+/i, '').split(/\s+Copyright\b/i, 1)[0].trim().slice(0, 120);
 
 export const RuntimeDiagnostics = () => {
+  const locale = getShortcutLocale();
   const [items, setItems] = useState<RuntimeDiagnostic[]>([]);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -61,8 +63,8 @@ export const RuntimeDiagnostics = () => {
     return request;
   }, []);
 
-  return <details className="mt-4 border-t border-zinc-800/80 pt-3" onToggle={(event) => { if (event.currentTarget.open && !loaded) void refresh(); }}>
-    <summary className="cursor-pointer text-xs text-zinc-400 hover:text-zinc-200">Advanced runtime diagnostics</summary>
+  return <details className="about-collapsible mt-4 border-t pt-4" onToggle={(event) => { if (event.currentTarget.open && !loaded) void refresh(); }}>
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-1 text-sm theme-text-secondary hover:theme-text-primary"><span className="flex items-center gap-2"><Terminal className="h-4 w-4 theme-text-muted" /><span><span className="block font-semibold">{locale === 'vi' ? 'Chẩn đoán runtime nâng cao' : 'Advanced runtime diagnostics'}</span><span className="mt-0.5 block text-xs font-normal theme-text-muted">{locale === 'vi' ? 'Kiểm tra runtime khi cần xử lý sự cố' : 'Inspect runtime health when troubleshooting'}</span></span></span><ChevronDown className="h-4 w-4 theme-text-muted transition-transform details-chevron" /></summary>
     <div className="mt-3 space-y-2">
       <div className="flex items-center justify-between gap-2"><p className="text-[10px] text-zinc-500">Media engines are resolved from the application bundle first. System binaries are only used in development or explicit advanced mode.</p><button type="button" onClick={() => void refresh(true)} disabled={loading} className="theme-surface-control rounded-lg border p-1.5 disabled:opacity-50" title="Refresh diagnostics"><RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /></button></div>
       {loading && <p className="text-[10px] text-zinc-500">Checking media engines…</p>}

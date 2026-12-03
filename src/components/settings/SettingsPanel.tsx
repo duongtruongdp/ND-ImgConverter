@@ -43,7 +43,7 @@ export const SettingsPanel: React.FC = () => {
             max="100"
             value={quality}
             onChange={(e) => setQuality(Number(e.target.value))}
-            className="w-full accent-blue-500 cursor-pointer"
+            className="app-shared-slider w-full"
           />
         </div>
       )}

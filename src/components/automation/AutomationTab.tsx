@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { open } from '@tauri-apps/plugin-dialog';
+import { openNativeDialog } from '../ui/nativeDialog';
 import { 
   FolderInput, 
   FolderOutput, 
@@ -69,7 +69,7 @@ export const AutomationTab = () => {
   }, []);
 
   const handleSelectIncoming = async () => {
-    const selected = await open({ directory: true, multiple: false });
+    const selected = await openNativeDialog({ directory: true, multiple: false });
     if (selected && typeof selected === 'string') {
       setIncomingPath(selected);
       if (!processedPath) {
@@ -79,7 +79,7 @@ export const AutomationTab = () => {
   };
 
   const handleSelectProcessed = async () => {
-    const selected = await open({ directory: true, multiple: false });
+    const selected = await openNativeDialog({ directory: true, multiple: false });
     if (selected && typeof selected === 'string') {
       setProcessedPath(selected);
     }

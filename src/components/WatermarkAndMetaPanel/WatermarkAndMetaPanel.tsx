@@ -9,7 +9,7 @@ import {
   FolderOpen,
   Eye
 } from 'lucide-react';
-import { open } from '@tauri-apps/plugin-dialog';
+import { openNativeDialog } from '../ui/nativeDialog';
 
 const POSITIONS: { id: WatermarkPosition; label: string }[] = [
   { id: 'TopLeft', label: 'TL' },
@@ -33,7 +33,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
 
   const handleSelectImage = async () => {
     try {
-      const selected = await open({
+      const selected = await openNativeDialog({
         multiple: false,
         filters: [{ name: 'PNG / WebP Image', extensions: ['png', 'webp'] }],
       });
@@ -237,7 +237,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
                   max="35"
                   value={watermark.scalePercent}
                   onChange={(e) => setWatermark({ ...watermark, scalePercent: Number(e.target.value) })}
-                  className="w-full h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-500"
+                  className="app-shared-slider w-full"
                 />
               </div>
 
@@ -253,7 +253,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
                   step="0.05"
                   value={watermark.opacity}
                   onChange={(e) => setWatermark({ ...watermark, opacity: Number(e.target.value) })}
-                  className="w-full h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-500"
+                  className="app-shared-slider w-full"
                 />
               </div>
             </div>

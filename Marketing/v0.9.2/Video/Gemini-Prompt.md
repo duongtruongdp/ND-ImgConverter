@@ -8,7 +8,7 @@ references where available: `Light/01-Batch-Convert.png`,
 `Dark/04-Video-Convert.png`, `Light/07-Update-Center.png`, and
 `Dark/07-Update-Center.png`. Present a calm desktop workflow: local image
 conversion, the compact Video to GIF timeline with full-height In/Out brackets,
-the two-item render queue, Video Convert settings, Universal Downloader ready
+the two-item render queue, Video Converter settings, Universal Downloader ready
 selection, and About → Media Engines. Watch Folder and Grab Stills references
 are not supplied yet; do not invent them. Use the existing blue/indigo accent, readable
 captions, and light/dark shots where provided. Do not invent UI, fake success

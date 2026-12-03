@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { CheckCircle2, RefreshCw, RotateCcw, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Cpu, ChevronDown, RefreshCw, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useMediaDownloadStore } from '../../stores/mediaDownloadStore';
+import { getShortcutLocale } from '../../shortcuts/shortcutRegistry';
 
 import {
   checkEngineUpdatesNow,
@@ -25,6 +26,7 @@ const sourceLabel = (source: string) => source === 'bundled' ? 'Bundled' : sourc
 const visibleVersion = (value: string) => value.split(/\r?\n/, 1)[0].replace(/^\S+\s+version\s+/i, '').split(/\s+Copyright\b/i, 1)[0].trim().slice(0, 80);
 
 export const MediaEngines = () => {
+  const locale = getShortcutLocale();
   const [items, setItems] = useState<EngineStatus[]>([]);
   const [check, setCheck] = useState<UpdateCheckResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -140,8 +142,8 @@ export const MediaEngines = () => {
     }
   };
 
-  return <details className="mt-4 border-t border-zinc-800/80 pt-3" onToggle={(event) => { if (event.currentTarget.open && !loaded) void refresh(); }}>
-    <summary className="cursor-pointer text-xs theme-text-secondary">Media Engines</summary>
+  return <details className="about-collapsible mt-4 border-t pt-4" onToggle={(event) => { if (event.currentTarget.open && !loaded) void refresh(); }}>
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-1 text-sm theme-text-primary"><span className="flex items-center gap-2"><Cpu className="h-4 w-4 text-blue-400" /><span><span className="block font-semibold">{locale === 'vi' ? 'Media Engines' : 'Media Engines'}</span><span className="mt-0.5 block text-xs font-normal theme-text-muted">{locale === 'vi' ? 'Quản lý engine tích hợp và đã cài đặt' : 'Manage bundled and installed engines'}</span></span></span><ChevronDown className="h-4 w-4 theme-text-muted transition-transform details-chevron" /></summary>
     <div className="mt-2 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] theme-text-muted">{check?.state === 'notConfigured' ? "Verified updates aren't configured yet." : 'Updates use a signed manifest.'}</p><button type="button" onClick={() => void checkForUpdates()} disabled={loading || Boolean(updating)} className="theme-surface-control flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px]"><RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Check</button></div>
       {loading && <p className="text-[10px] theme-text-muted">Checking engines…</p>}

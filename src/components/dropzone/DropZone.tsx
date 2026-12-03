@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { UploadCloud } from 'lucide-react';
-import { open } from '@tauri-apps/plugin-dialog';
+import { openNativeDialog } from '../ui/nativeDialog';
 import { useFileStore } from '../../stores/fileStore';
 import { ImageItem } from '../../types/conversion';
 
@@ -10,7 +10,7 @@ export const DropZone: React.FC = () => {
 
   const handleSelectFiles = async () => {
     try {
-      const selected = await open({
+      const selected = await openNativeDialog({
         multiple: true,
         filters: [
           {
