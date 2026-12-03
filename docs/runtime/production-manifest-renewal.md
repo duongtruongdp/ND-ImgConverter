@@ -7,12 +7,22 @@ repository or regenerate revision 1 as part of ordinary QA.
 Current accepted record:
 
 - Channel: `production`
-- Revision: `1`
+- Revision: `2`
 - Endpoint: `https://raw.githubusercontent.com/duongtruongdp/ND-ImgConverter-Engine-Feed/refs/heads/main/manifests/production/manifest.json`
 - Key ID: `nd-media-production-1`
 - Public fingerprint: `5fa072b6e4d72d7bde7feffeca72ee0a6a8b6e082de784f22b5385509240ff73`
-- Current expiry: `2026-12-09T12:27:29Z` (`2026-12-09 19:27:29` ICT)
-- Recommended renewal start: `2026-12-06T12:27:29Z` (`2026-12-06 19:27:29` ICT)
+- Published commit: `0366f23c919ab4e32f822327e6c12ba56edac29e`
+- Signed manifest SHA-256: `c2dfb27782b3ad16e8b6c0df05027b87c2e9fc801859cd907d55de22fc398eee`
+- Issued: `2026-12-03T07:55:04Z` (`2026-12-03 14:55:04` ICT)
+- Current expiry: `2026-12-10T07:55:04Z` (`2026-12-10 14:55:04` ICT)
+- Recommended renewal start: `2026-12-07T07:55:04Z` (`2026-12-07 14:55:04` ICT)
+
+Revision 2 is renewal-only: all six immutable artifact URLs, versions, target
+metadata, sizes and SHA-256 values are unchanged from revision 1. The final
+public raw endpoint returned HTTP 200 and revision 2 after CDN propagation.
+The production ARM64 application probe accepted revision 2 and reported the
+expected managed update candidates without modifying the user's managed
+runtime.
 
 ## Renewal runbook
 
