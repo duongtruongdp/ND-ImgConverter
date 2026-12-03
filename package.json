@@ -10,6 +10,8 @@
     "prepare:ytdlp-pot": "node scripts/ensure-ytdlp-pot.mjs",
     "build": "tsc && vite build",
     "test:timeline": "node --experimental-strip-types --test scripts/test-timeline.mjs",
+    "test:video-picker": "node --experimental-strip-types --test scripts/test-video-picker.mjs",
+    "test:video-gif-queue": "node --experimental-strip-types --test scripts/test-video-gif-queue.mjs",
     "test:video-gif-store": "node --experimental-strip-types --test scripts/test-video-gif-store.mjs",
     "test:media-queue": "node --experimental-strip-types --test scripts/test-media-queue.mjs",
     "test:shortcuts": "node --experimental-strip-types --test scripts/test-shortcuts.mjs",

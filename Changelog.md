@@ -22,6 +22,9 @@ All notable changes and feature releases for **ND Image Converter** are document
 
 ## [Unreleased — M4.2]
 
+### Video Queue UI Direction
+- Video to GIF queue presentation is the reference for future queue-based workspaces: clear terminal-state summaries, honest determinate/indeterminate progress, readable job metadata, consistent Open, Reveal, Retry, Cancel and cleanup actions, full-width custom controls, theme-aware sliders, compact color swatches and dynamic shortcut keycaps. Other workspaces remain unchanged until separately authorized.
+
 ### Media Engines
 - Added a non-blocking startup engine-update check with a 24-hour interval, request deduplication, offline/backoff handling, and persisted dismissal state.
 - Added a small Light/Dark-compatible verified-update banner with one-click install and Later actions.

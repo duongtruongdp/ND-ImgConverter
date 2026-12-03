@@ -12,7 +12,7 @@ use rayon::prelude::*;
 use std::collections::HashMap;
 use std::env;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 #[cfg(desktop)]
 use std::str::FromStr;
 #[cfg(desktop)]
@@ -20,6 +20,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_opener::OpenerExt;
 #[cfg(desktop)]
 use tauri::Manager;
 #[cfg(desktop)]
@@ -560,6 +561,87 @@ async fn reveal_in_finder(path: String) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GifOutputAccessRequest {
+    path: String,
+    allowed_directory: String,
+}
+
+fn validate_gif_output_path(request: &GifOutputAccessRequest) -> Result<PathBuf, String> {
+    let requested = Path::new(&request.path);
+    if !requested.is_absolute() || request.path.contains('\0') {
+        return Err("GIF output path must be an absolute local path.".into());
+    }
+    let output = fs::canonicalize(requested)
+        .map_err(|_| "The completed GIF is no longer available at that path.".to_string())?;
+    if !output.is_file() || output.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("gif")) != Some(true) {
+        return Err("Only an existing GIF output can be opened.".into());
+    }
+    let allowed_directory = fs::canonicalize(Path::new(&request.allowed_directory))
+        .map_err(|_| "The GIF output directory is no longer available.".to_string())?;
+    if !allowed_directory.is_dir() || output.parent() != Some(allowed_directory.as_path()) {
+        return Err("This GIF is outside its authorized output directory.".into());
+    }
+    Ok(output)
+}
+
+fn validate_output_directory(directory: &str) -> Result<PathBuf, String> {
+    let path = Path::new(directory);
+    if !path.is_absolute() || directory.contains('\0') {
+        return Err("Output folder must be an absolute local path.".into());
+    }
+    let canonical = fs::canonicalize(path).map_err(|_| "The output folder is no longer available.".to_string())?;
+    if !canonical.is_dir() {
+        return Err("The output path is not a folder.".into());
+    }
+    Ok(canonical)
+}
+
+#[tauri::command]
+async fn open_gif_output(app: AppHandle, request: GifOutputAccessRequest) -> Result<(), String> {
+    let output = validate_gif_output_path(&request)?;
+    app.opener()
+        .open_path(output.to_string_lossy().into_owned(), None::<String>)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn reveal_gif_output(request: GifOutputAccessRequest) -> Result<(), String> {
+    let output = validate_gif_output_path(&request)?;
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .args(["-R", output.to_string_lossy().as_ref()])
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .args(["/select,", output.to_string_lossy().as_ref()])
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let directory = output.parent().unwrap_or(output.as_path());
+        std::process::Command::new("xdg-open")
+            .arg(directory)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_gif_output_folder(app: AppHandle, directory: String) -> Result<(), String> {
+    let directory = validate_output_directory(&directory)?;
+    app.opener()
+        .open_path(directory.to_string_lossy().into_owned(), None::<String>)
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 async fn start_batch_conversion(
     app: AppHandle,
@@ -953,6 +1035,9 @@ pub fn run() {
             download_gallery_url,
             analyze_gallery_url,
             cancel_media_download,
+            open_gif_output,
+            reveal_gif_output,
+            open_gif_output_folder,
             export_video_to_gif,
             cancel_video_gif_render,
             convert_video,
@@ -995,5 +1080,34 @@ mod global_hotkey_tests {
             GlobalShortcutBinding { action: "global.openShortcuts".into(), binding: "Mod+Shift+F12".into() },
         ];
         assert!(validate_global_bindings(&duplicate).is_err());
+    }
+}
+
+#[cfg(test)]
+mod gif_output_access_tests {
+    use super::*;
+
+    fn test_directory() -> PathBuf {
+        std::env::temp_dir().join(format!("nd-gif-output-access-{}", std::process::id()))
+    }
+
+    #[test]
+    fn only_allows_existing_gifs_in_the_authorized_output_directory() {
+        let root = test_directory();
+        let authorized = root.join("authorized");
+        let outside = root.join("outside");
+        fs::create_dir_all(&authorized).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let allowed_gif = authorized.join("clip with unicode-ảnh.gif");
+        let outside_gif = outside.join("other.gif");
+        fs::write(&allowed_gif, b"GIF89a").unwrap();
+        fs::write(&outside_gif, b"GIF89a").unwrap();
+
+        let allowed = GifOutputAccessRequest { path: allowed_gif.to_string_lossy().into_owned(), allowed_directory: authorized.to_string_lossy().into_owned() };
+        assert!(validate_gif_output_path(&allowed).is_ok());
+        let rejected = GifOutputAccessRequest { path: outside_gif.to_string_lossy().into_owned(), allowed_directory: authorized.to_string_lossy().into_owned() };
+        assert!(validate_gif_output_path(&rejected).is_err());
+
+        let _ = fs::remove_dir_all(root);
     }
 }

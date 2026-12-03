@@ -8,7 +8,7 @@ globalThis.localStorage = {
 };
 globalThis.window = { localStorage: globalThis.localStorage };
 const { useVideoGifStore } = await import('../src/stores/videoGifStore.ts');
-const { buildSourceSegments, globalToLocalTime, localToGlobalTime, nextSourceId, totalSourceDuration } = await import('../src/components/video/multiSource.ts');
+const { buildSourceSegments, canvasDimensions, globalToLocalTime, localToGlobalTime, nextSourceId, resolveCrossSourceSelection, totalSourceDuration } = await import('../src/components/video/multiSource.ts');
 
 const item = (overrides = {}) => ({
   id: 'clip-1',
@@ -73,4 +73,28 @@ test('multi-source timeline maps global positions to source-local time', () => {
   assert.equal(localToGlobalTime(segments, 'b', 2), 6);
   assert.equal(nextSourceId(segments, 'a', 1), 'b');
   assert.equal(nextSourceId(segments, 'a', -1), null);
+});
+
+test('cross-source ranges resolve exact boundaries without duplicate frames', () => {
+  const sources = [
+    { id: 'a', path: '/tmp/a.mp4', name: 'a.mp4', status: 'ready', duration: 8, width: 640, height: 360, codec: 'h264', inPoint: 0, outPoint: 8 },
+    { id: 'b', path: '/tmp/b.mp4', name: 'b.mp4', status: 'ready', duration: 12, width: 360, height: 640, codec: 'h264', inPoint: 0, outPoint: 12 },
+    { id: 'c', path: '/tmp/c.mp4', name: 'c.mp4', status: 'ready', duration: 6, width: 1280, height: 720, codec: 'h264', inPoint: 0, outPoint: 6 },
+  ];
+  const slices = resolveCrossSourceSelection(buildSourceSegments(sources), 5, 23);
+  assert.deepEqual(slices.map(({ sourceId, inPoint, outPoint }) => ({ sourceId, inPoint, outPoint })), [
+    { sourceId: 'a', inPoint: 5, outPoint: 8 },
+    { sourceId: 'b', inPoint: 0, outPoint: 12 },
+    { sourceId: 'c', inPoint: 0, outPoint: 3 },
+  ]);
+  assert.equal(slices.reduce((sum, slice) => sum + slice.outPoint - slice.inPoint, 0), 18);
+  assert.deepEqual(resolveCrossSourceSelection(buildSourceSegments(sources), 1, 2).map((slice) => slice.sourceId), ['a']);
+  assert.deepEqual(resolveCrossSourceSelection(buildSourceSegments(sources), 8, 8), []);
+});
+
+test('canvas dimensions honor source, fixed, custom and bounded ratios', () => {
+  assert.deepEqual(canvasDimensions(640, 'first-source', 360, 640), { width: 640, height: 1138, ratio: 0.5625 });
+  assert.deepEqual(canvasDimensions(640, '16:9', 360, 640), { width: 640, height: 360, ratio: 16 / 9 });
+  assert.deepEqual(canvasDimensions(10000, 'custom', 640, 360, '1:1'), { width: 4096, height: 4096, ratio: 1 });
+  assert.equal(canvasDimensions(640, 'custom', 640, 360, 'bad'), null);
 });

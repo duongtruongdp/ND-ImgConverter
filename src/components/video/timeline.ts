@@ -14,6 +14,16 @@ export const normalizeRange = (range: TimelineRange, duration: number): Timeline
 
 export const fitTimeline = (duration: number): TimelineRange => ({ start: 0, end: Math.max(0, duration) });
 
+/** Preserve the current zoom span when media duration changes, clamping only when needed. */
+export const clampVisibleRange = (range: TimelineRange, duration: number): TimelineRange => {
+  const safeDuration = Math.max(0, duration);
+  if (safeDuration === 0) return fitTimeline(0);
+  if (range.end <= range.start) return fitTimeline(safeDuration);
+  const span = Math.min(safeDuration, Math.max(0.001, range.end - range.start));
+  const start = Math.max(0, Math.min(safeDuration - span, range.start));
+  return { start, end: start + span };
+};
+
 /** Zoom the visible timeline around an anchor while keeping that timestamp stable. */
 export const zoomTimeline = (
   range: TimelineRange,

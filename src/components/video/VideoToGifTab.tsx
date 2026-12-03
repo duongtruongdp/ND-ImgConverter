@@ -1,9 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
-import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
 import {
   AlertTriangle,
   ChevronDown,
@@ -24,7 +23,6 @@ import {
   Plus,
   RefreshCw,
   Save,
-  Search,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -33,19 +31,22 @@ import {
   X,
 } from 'lucide-react';
 import { useVideoGifStore, type GifQueueItem, type GifQueueStatus } from '../../stores/videoGifStore';
-import { buildSourceSegments, globalToLocalTime, localToGlobalTime, nextSourceId, totalSourceDuration, type VideoSource } from './multiSource';
+import { buildSourceSegments, canvasDimensions, globalToLocalTime, localToGlobalTime, nextSourceId, resolveCrossSourceSelection, totalSourceDuration, type VideoSource } from './multiSource';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { Dropdown } from '../ui/Dropdown';
 import { getRenderQueueCopy } from './renderQueueCopy';
-import { getShortcutLabel } from '../../shortcuts/shortcutRegistry';
+import { activeShortcutPreset, useShortcutStore } from '../../stores/shortcutStore';
+import { formatBinding } from '../../shortcuts/shortcutUtils';
+import { getShortcutAction, type ShortcutActionId } from '../../shortcuts/shortcutRegistry';
 import { useShortcutHandlers } from '../../shortcuts/useShortcutHandlers';
 import { getVideoDialogFilter, supportedVideoPath } from './videoPicker';
+import { hasDeterminateProgress, summarizeQueue } from './renderQueueState';
+import type { GifCanvasScaling, GifCanvasSnapshot, GifQueueSegment } from '../../types/videoGif';
 import {
   clampTime,
+  clampVisibleRange,
   fitTimeline,
   frameStep,
-  isValidSelection,
-  moveInMarker,
-  moveOutMarker,
   panTimeline as panTimelineForRange,
   percentForTime,
   snapToFrame,
@@ -66,6 +67,11 @@ type VideoInfo = {
 
 type Handle = 'in' | 'out' | 'playhead';
 type RenderSummary = { successful: number; failed: number; cancelled: number; folders: string[] };
+const formatRenderSummary = ({ successful, failed, cancelled }: RenderSummary) => [
+  successful ? `${successful} successful` : '',
+  failed ? `${failed} failed` : '',
+  cancelled ? `${cancelled} cancelled` : '',
+].filter(Boolean).join(' · ');
 
 const formatTime = (value: number, withMilliseconds = false) => {
   const safe = Math.max(0, Number.isFinite(value) ? value : 0);
@@ -96,6 +102,12 @@ const parseTimecode = (value: string) => {
   return parts.reduce((total, part) => total * 60 + part, 0);
 };
 const parentDirectory = (path: string) => path.replace(/[\\/][^\\/]*$/, '') || path;
+const formatAspectLabel = (ratio: number) => {
+  const known: [number, string][] = [[16 / 9, '16:9'], [9 / 16, '9:16'], [1, '1:1'], [4 / 3, '4:3']];
+  return known.find(([value]) => Math.abs(ratio - value) < 0.01)?.[1] ?? `${ratio.toFixed(2)}:1`;
+};
+const queueItemSourceCount = (item: GifQueueItem) => new Set(item.sourceSegments?.map((segment) => segment.sourceId) ?? [item.sourceId ?? item.sourcePath]).size;
+const queueItemDuration = (item: GifQueueItem) => item.sourceSegments?.reduce((total, segment) => total + Math.max(0, segment.outPoint - segment.inPoint), 0) ?? Math.max(0, item.outPoint - item.inPoint);
 
 const tickStepFor = (range: TimelineRange, fps?: number) => {
   const span = Math.max(0.001, range.end - range.start);
@@ -133,11 +145,11 @@ type TimelineTrackProps = {
 const TimelineTrack = memo(({ video, timelineDuration, visibleRange, currentGlobalTime, selectionStartGlobal, selectionEndGlobal, segments, activeSourceId, ticks, timelineRef, onPointerDown, onPointerMove, onPointerStop, onWheel, onMarkerPointerDown, onOverviewClick }: TimelineTrackProps) => (
   <>
     <div onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerStop} onPointerCancel={onPointerStop} onWheel={onWheel} className="relative h-[4.5rem] cursor-crosshair select-none touch-none overflow-visible rounded-lg" aria-label="Video timeline editor">
-      <div className="absolute inset-x-0 top-0 h-5 border-b border-slate-500/20 text-[9px] font-mono text-slate-400" aria-label="Timeline ruler">{ticks.map((tick, index) => {
+      <div className="absolute inset-x-0 top-0 h-5 border-b border-slate-500/20 text-[11px] font-mono font-medium theme-text-muted" aria-label="Timeline ruler">{ticks.map((tick, index) => {
         const alignment = index === 0 ? '' : index === ticks.length - 1 ? '-translate-x-full' : '-translate-x-1/2';
         return <span key={tick} className={`absolute top-0 flex h-5 flex-col gap-0.5 whitespace-nowrap ${alignment}`} style={{ left: `${percentForTime(tick, visibleRange)}%` }}><span className="h-1.5 w-px bg-slate-400/60" />{formatTime(tick, tickStepFor(visibleRange, video.fps) < 1)}</span>;
       })}</div>
-      <div ref={timelineRef} data-timeline-surface className="video-gif-track absolute inset-x-0 top-5 h-10 rounded-md">{segments.map((segment) => <div key={segment.source.id} className={`absolute inset-y-0 border-r border-slate-400/20 ${segment.source.id === activeSourceId ? 'bg-slate-400/10' : 'bg-slate-500/5'}`} style={{ left: `${percentForTime(segment.start, visibleRange)}%`, width: `${Math.max(0, percentForTime(segment.end, visibleRange) - percentForTime(segment.start, visibleRange))}%` }} title={segment.source.name}><span className="absolute left-1 top-1 truncate text-[8px] text-slate-400/70">{segment.source.name}</span></div>)}<div className="absolute inset-y-0 rounded-none bg-blue-500/20" style={{ left: `${percentForTime(selectionStartGlobal, visibleRange)}%`, right: `${100 - percentForTime(selectionEndGlobal, visibleRange)}%` }} /><div className="video-gif-playhead absolute -top-2 bottom-0 z-10 w-px" style={{ left: `${percentForTime(currentGlobalTime, visibleRange)}%` }}><span className="absolute -top-1 left-1/2 h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[7px] border-x-transparent border-t-current" /></div><button type="button" data-timeline-handle aria-label="Set Mark In" title={`Mark In ${formatTime(selectionStartGlobal, true)}`} onPointerDown={(event) => onMarkerPointerDown(event, 'in')} className="absolute inset-y-0 z-20 w-4 -translate-x-1/2 cursor-ew-resize" style={{ left: `${percentForTime(selectionStartGlobal, visibleRange)}%` }}><span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-1.5 border-l-2 border-t-2 border-b-2 border-blue-400" /></button><button type="button" data-timeline-handle aria-label="Set Mark Out" title={`Mark Out ${formatTime(selectionEndGlobal, true)}`} onPointerDown={(event) => onMarkerPointerDown(event, 'out')} className="absolute inset-y-0 z-20 w-4 -translate-x-1/2 cursor-ew-resize" style={{ left: `${percentForTime(selectionEndGlobal, visibleRange)}%` }}><span aria-hidden="true" className="absolute inset-y-0 right-1/2 w-1.5 border-r-2 border-t-2 border-b-2 border-emerald-400" /></button></div>
+      <div ref={timelineRef} data-timeline-surface className="video-gif-track absolute inset-x-0 top-5 h-10 rounded-md">{segments.map((segment) => <div key={segment.source.id} className={`absolute inset-y-0 overflow-hidden border-r border-slate-400/20 ${segment.source.id === activeSourceId ? 'bg-slate-400/10' : 'bg-slate-500/5'}`} style={{ left: `${percentForTime(segment.start, visibleRange)}%`, width: `${Math.max(0, percentForTime(segment.end, visibleRange) - percentForTime(segment.start, visibleRange))}%` }} title={segment.source.name}><span className="absolute left-1 top-1 max-w-[calc(100%-0.5rem)] truncate text-xs font-medium theme-text-primary opacity-80">{segment.source.name}</span></div>)}<div className="absolute inset-y-0 rounded-none bg-blue-500/20" style={{ left: `${percentForTime(selectionStartGlobal, visibleRange)}%`, right: `${100 - percentForTime(selectionEndGlobal, visibleRange)}%` }} /><div className="video-gif-playhead absolute -top-2 bottom-0 z-10 w-px" style={{ left: `${percentForTime(currentGlobalTime, visibleRange)}%` }}><span className="absolute -top-1 left-1/2 h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[7px] border-x-transparent border-t-current" /></div><button type="button" data-timeline-handle aria-label="Set Mark In" title={`Mark In ${formatTime(selectionStartGlobal, true)}`} onPointerDown={(event) => onMarkerPointerDown(event, 'in')} className="absolute inset-y-0 z-20 w-4 -translate-x-1/2 cursor-ew-resize" style={{ left: `${percentForTime(selectionStartGlobal, visibleRange)}%` }}><span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-1.5 border-l-2 border-t-2 border-b-2 border-blue-400" /></button><button type="button" data-timeline-handle aria-label="Set Mark Out" title={`Mark Out ${formatTime(selectionEndGlobal, true)}`} onPointerDown={(event) => onMarkerPointerDown(event, 'out')} className="absolute inset-y-0 z-20 w-4 -translate-x-1/2 cursor-ew-resize" style={{ left: `${percentForTime(selectionEndGlobal, visibleRange)}%` }}><span aria-hidden="true" className="absolute inset-y-0 right-1/2 w-1.5 border-r-2 border-t-2 border-b-2 border-emerald-400" /></button></div>
     </div>
     <div className="relative mt-0.5 h-3 cursor-pointer" role="slider" aria-label="Timeline overview" aria-valuemin={0} aria-valuemax={timelineDuration} aria-valuenow={currentGlobalTime} onClick={(event) => onOverviewClick(event.clientX, event.currentTarget)}><div className="video-gif-overview-rail absolute inset-x-0 top-1 h-1 rounded-full"><div className="video-gif-overview-viewport h-full rounded-full" style={{ marginLeft: `${(visibleRange.start / timelineDuration) * 100}%`, width: `${((visibleRange.end - visibleRange.start) / timelineDuration) * 100}%` }} /></div></div>
   </>
@@ -162,6 +174,53 @@ const TimeField = ({ label, value, accent, onChange, onCommit }: { label: string
   </label>;
 };
 
+type GifSettingsPanelProps = {
+  canvasAspect: string;
+  customAspect: string;
+  canvasScaling: GifCanvasScaling;
+  width: number;
+  fps: number;
+  quality: number;
+  paddingColor: string;
+  selectionCanvas: { width: number; height: number; ratio: number } | null;
+  outputDirectory: string;
+  selectedQueueId: string | null;
+  busy: boolean;
+  validSelection: boolean;
+  onAspectChange: (value: string) => void;
+  onCustomAspectChange: (value: string) => void;
+  onScalingChange: (value: GifCanvasScaling) => void;
+  onWidthChange: (value: number) => void;
+  onFpsChange: (value: number) => void;
+  onQualityChange: (value: number) => void;
+  onPaddingChange: (value: string) => void;
+  onChooseDirectory: () => void;
+  addClipShortcut: string;
+  onAddClip: () => void;
+  onUpdateClip: () => void;
+};
+
+const GifSettingsPanel = ({ canvasAspect, customAspect, canvasScaling, width, fps, quality, paddingColor, selectionCanvas, outputDirectory, selectedQueueId, busy, validSelection, onAspectChange, onCustomAspectChange, onScalingChange, onWidthChange, onFpsChange, onQualityChange, onPaddingChange, onChooseDirectory, addClipShortcut, onAddClip, onUpdateClip }: GifSettingsPanelProps) => (
+  <section className="video-gif-panel video-gif-settings rounded-2xl border p-4 md:p-5">
+    <div className="flex items-center gap-2 text-base font-semibold text-zinc-100"><SlidersHorizontal className="h-4 w-4 text-blue-400" /> GIF Settings</div>
+    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="min-w-0 text-sm theme-text-muted"><span>Aspect ratio</span><Dropdown className="mt-1 w-full" triggerClassName="h-10 w-full text-sm" label="Aspect ratio" value={canvasAspect} options={[{ value: 'first-source', label: 'First Source' }, { value: '16:9', label: '16:9' }, { value: '9:16', label: '9:16' }, { value: '1:1', label: '1:1' }, { value: '4:3', label: '4:3' }, { value: 'custom', label: 'Custom' }]} onChange={onAspectChange} /></div>
+      {canvasAspect === 'custom' && <label className="text-sm theme-text-muted">Custom ratio<input aria-label="Custom aspect ratio" value={customAspect} onChange={(event) => onCustomAspectChange(event.target.value)} className="theme-surface-control mt-1 h-10 w-full rounded-lg border px-3 text-sm" placeholder="16:9" /></label>}
+      <label className="min-w-0 text-sm theme-text-muted">Width<div className="relative mt-1"><input aria-label="GIF width" type="number" min="16" max="4096" value={width} onChange={(event) => onWidthChange(Number(event.target.value))} className="theme-surface-control h-10 w-full rounded-lg border px-3 pr-12 text-sm" /><span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs theme-text-muted">px</span></div></label>
+      <div className="min-w-0 text-sm theme-text-muted"><span>Scaling</span><Dropdown className="mt-1 w-full" triggerClassName="h-10 w-full text-sm" label="Scaling" value={canvasScaling} options={[{ value: 'fit', label: 'Fit' }, { value: 'fill', label: 'Fill' }, { value: 'stretch', label: 'Stretch' }]} onChange={(value) => onScalingChange(value as GifCanvasScaling)} /></div>
+      <label className="min-w-0 text-sm theme-text-muted">Frame Rate<div className="relative mt-1"><input aria-label="GIF FPS" type="number" min="1" max="60" value={fps} onChange={(event) => onFpsChange(Number(event.target.value))} className="theme-surface-control h-10 w-full rounded-lg border px-3 pr-14 text-sm" /><span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs theme-text-muted">FPS</span></div></label>
+      <label className="min-w-0 text-sm theme-text-muted">Quality <span className="theme-text-primary">{quality}</span><input aria-label="GIF quality" type="range" min="1" max="100" value={quality} onChange={(event) => onQualityChange(Number(event.target.value))} style={{ '--quality-progress': `${quality}%` } as CSSProperties} className="video-gif-quality-slider mt-3 w-full" /></label>
+      {canvasScaling === 'fit' && <label className="min-w-0 text-sm theme-text-muted">Padding Color<div className="video-gif-padding-control theme-surface-control relative mt-1 flex h-10 w-full items-center gap-2 rounded-lg border px-3"><span className="h-5 w-5 shrink-0 rounded border" style={{ backgroundColor: paddingColor }} /><span className="min-w-0 flex-1 truncate font-mono text-sm theme-text-primary">{paddingColor.toUpperCase()}</span><ChevronDown className="h-4 w-4 shrink-0 theme-text-muted" /><input aria-label="Padding color" type="color" value={paddingColor} onChange={(event) => onPaddingChange(event.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></div></label>}
+    </div>
+    <div className="mt-3 flex flex-wrap items-end gap-3">
+      <div className="video-gif-output-summary min-w-48 flex-1"><div className="flex min-h-10 items-center justify-between gap-3 px-1"><span className="text-sm theme-text-muted">Output resolution</span><span className="font-mono text-sm theme-text-primary">{selectionCanvas ? `${selectionCanvas.width} × ${selectionCanvas.height} · ${formatAspectLabel(selectionCanvas.ratio)}` : '—'}</span></div></div>
+      <div className="min-w-56 flex-[2]"><span className="text-sm theme-text-muted">Output folder</span><button type="button" onClick={onChooseDirectory} title="Choose output folder" className="theme-surface-control mt-1 flex h-11 w-full items-center gap-2 rounded-lg border px-3 text-left text-sm"><FolderOpen className="h-4 w-4 shrink-0" /><span className="truncate" title={outputDirectory || 'Same as input'}>{outputDirectory || 'Same as input'}</span></button></div>
+      {selectedQueueId ? <button type="button" onClick={onUpdateClip} disabled={!validSelection || busy} className="h-11 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-40"><Save className="mr-1 inline h-4 w-4" /> Update clip</button> : <button type="button" onClick={onAddClip} disabled={!validSelection || busy} className="h-11 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-40"><Plus className="mr-1 inline h-4 w-4" /> Add clip {addClipShortcut && <kbd className="shortcut-keycap ml-1 border-white/30 bg-white/10 text-white">{addClipShortcut}</kbd>}</button>}
+    </div>
+    {selectedQueueId && <p className="mt-2 text-xs text-amber-300">Editing a saved clip; changes apply only after Update.</p>}
+  </section>
+);
+
 export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   const queue = useVideoGifStore((state) => state.queue);
   const addQueueItem = useVideoGifStore((state) => state.add);
@@ -185,6 +244,11 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   const [visibleRange, setVisibleRange] = useState<TimelineRange>({ start: 0, end: 0 });
   const [draggingHandle, setDraggingHandle] = useState<Handle | null>(null);
   const [selectedQueueId, setSelectedQueueId] = useState<string | null>(null);
+  const [selectionRange, setSelectionRange] = useState({ start: 0, end: 0 });
+  const [canvasAspect, setCanvasAspect] = useState('first-source');
+  const [customAspect, setCustomAspect] = useState('16:9');
+  const [canvasScaling, setCanvasScaling] = useState<GifCanvasScaling>('fit');
+  const [paddingColor, setPaddingColor] = useState('#000000');
   const [busy, setBusy] = useState(false);
   const [renderingAll, setRenderingAll] = useState(false);
   const [renderProgress, setRenderProgress] = useState(0);
@@ -199,8 +263,12 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   const cancelRequested = useRef(false);
-  const pickerOpen = useRef(false);
+  const videoPickerOpen = useRef(false);
+  const directoryPickerOpen = useRef(false);
   const activeSourceIdRef = useRef<string | null>(null);
+  const selectionInitialized = useRef(false);
+  const shortcutPresets = useShortcutStore((state) => state.presets);
+  const activePresetId = useShortcutStore((state) => state.activePresetId);
 
   useEffect(() => { activeSourceIdRef.current = activeSourceId; }, [activeSourceId]);
 
@@ -208,17 +276,29 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   const timelineDuration = totalSourceDuration(sources.filter((source) => source.status === 'ready'));
   const activeSegment = sourceSegments.find((segment) => segment.source.id === activeSourceId) ?? null;
   const currentGlobalTime = activeSegment ? (localToGlobalTime(sourceSegments, activeSourceId ?? '', currentTime) ?? currentTime) : currentTime;
-  const selectionStartGlobal = activeSegment ? (localToGlobalTime(sourceSegments, activeSourceId ?? '', inPoint) ?? inPoint) : inPoint;
-  const selectionEndGlobal = activeSegment ? (localToGlobalTime(sourceSegments, activeSourceId ?? '', outPoint) ?? outPoint) : outPoint;
+  const selectionStartGlobal = selectionRange.start;
+  const selectionEndGlobal = selectionRange.end;
+  const selectionSlices = useMemo(() => resolveCrossSourceSelection(sourceSegments, selectionRange.start, selectionRange.end), [selectionRange.end, selectionRange.start, sourceSegments]);
+  const firstSelectedSource = selectionSlices[0] ? sources.find((source) => source.id === selectionSlices[0].sourceId) : undefined;
+  const selectionCanvas = firstSelectedSource ? canvasDimensions(width, canvasAspect, firstSelectedSource.width, firstSelectedSource.height, customAspect) : null;
 
   const updateSource = useCallback((id: string, patch: Partial<VideoSource>) => {
     setSources((current) => current.map((source) => source.id === id ? { ...source, ...patch } : source));
   }, []);
 
-  const persistSelection = useCallback((nextIn: number, nextOut: number) => {
-    setInPoint(nextIn); setOutPoint(nextOut);
-    if (activeSourceIdRef.current) updateSource(activeSourceIdRef.current, { inPoint: nextIn, outPoint: nextOut });
-  }, [updateSource]);
+  const setGlobalSelection = useCallback((start: number, end: number) => {
+    const duration = timelineDuration || video?.duration || 0;
+    const nextStart = clampTime(Math.min(start, end), duration);
+    const nextEnd = clampTime(Math.max(start, end), duration);
+    setSelectionRange({ start: nextStart, end: nextEnd });
+    const mappedStart = globalToLocalTime(sourceSegments, nextStart);
+    const mappedEnd = globalToLocalTime(sourceSegments, nextEnd);
+    if (mappedStart && mappedEnd && mappedStart.sourceId === mappedEnd.sourceId) {
+      setInPoint(mappedStart.localTime);
+      setOutPoint(mappedEnd.localTime);
+      updateSource(mappedStart.sourceId, { inPoint: mappedStart.localTime, outPoint: mappedEnd.localTime });
+    }
+  }, [sourceSegments, timelineDuration, updateSource, video?.duration]);
 
   const seek = useCallback((value: number) => {
     if (!video) return;
@@ -239,14 +319,17 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
       const restoredOut = selection ? Math.max(nextIn, nextOut) : Math.max(restoredIn, clampTime(source?.outPoint ?? info.duration, info.duration));
       setVideo(info); setActiveSourceId(resolvedSourceId); activeSourceIdRef.current = resolvedSourceId;
       setInPoint(restoredIn); setOutPoint(restoredOut); setCurrentTime(restoredIn);
-      setVisibleRange(selection ? selectionViewport(selection, info.duration) : fitTimeline(timelineDuration || info.duration));
+      if (!selectionInitialized.current) {
+        selectionInitialized.current = true;
+        setSelectionRange({ start: restoredIn, end: restoredOut });
+      }
       setWidth(selection?.width ?? Math.min(1280, info.width)); setFps(selection?.fps ?? 12); setQuality(selection?.quality ?? 80); setOutputDirectory(selection?.outputDirectory ?? '');
       setSources((current) => current.some((candidate) => candidate.id === resolvedSourceId)
         ? current.map((candidate) => candidate.id === resolvedSourceId ? { ...candidate, ...info, id: resolvedSourceId, name: fileName(path), status: 'ready', error: undefined, inPoint: restoredIn, outPoint: restoredOut } : candidate)
         : [...current, { ...info, id: resolvedSourceId, name: fileName(path), status: 'ready', inPoint: restoredIn, outPoint: restoredOut }]);
       window.setTimeout(() => { if (videoRef.current) videoRef.current.currentTime = nextIn; }, 0);
     } catch (loadError) { setVideo(null); setError(String(loadError)); }
-  }, [sources, timelineDuration]);
+  }, [sources]);
 
   const importVideoPaths = useCallback(async (paths: string[]) => {
     const uniquePaths = [...new Set(paths.filter(supportedVideoPath))].filter((path) => !sources.some((source) => source.path === path));
@@ -303,17 +386,28 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   }, [active, renderSession.currentId, renderSession.startedAt, updateQueueItem]);
 
   const chooseVideo = async () => {
-    if (pickerOpen.current) return;
-    pickerOpen.current = true;
+    if (videoPickerOpen.current) return;
+    videoPickerOpen.current = true;
     try {
       const selected = await open({ multiple: true, filters: [getVideoDialogFilter()] });
       const paths = Array.isArray(selected) ? selected : typeof selected === 'string' ? [selected] : [];
       if (paths.length) { setSelectedQueueId(null); await importVideoPaths(paths); }
     } finally {
-      pickerOpen.current = false;
+      videoPickerOpen.current = false;
     }
   };
-  const chooseOutputDirectory = async () => { if (pickerOpen.current) return; pickerOpen.current = true; try { const selected = await open({ directory: true, multiple: false }); if (typeof selected === 'string') setOutputDirectory(selected); } finally { pickerOpen.current = false; } };
+  const chooseOutputDirectory = async () => {
+    if (directoryPickerOpen.current) return;
+    directoryPickerOpen.current = true;
+    try {
+      const selected = await open({ directory: true, multiple: false });
+      if (typeof selected === 'string') setOutputDirectory(selected);
+    } catch (pickerError) {
+      setError(`Could not choose output folder: ${String(pickerError)}`);
+    } finally {
+      directoryPickerOpen.current = false;
+    }
+  };
 
   const selectSource = useCallback(async (sourceId: string, localTime = 0) => {
     const source = sources.find((candidate) => candidate.id === sourceId);
@@ -323,22 +417,47 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   }, [fps, loadVideo, outputDirectory, quality, seek, sources, width]);
 
   const moveSource = (sourceId: string, direction: -1 | 1) => {
-    setSources((current) => {
-      const index = current.findIndex((source) => source.id === sourceId);
-      const next = index + direction;
-      if (index < 0 || next < 0 || next >= current.length) return current;
-      const reordered = [...current];
-      [reordered[index], reordered[next]] = [reordered[next], reordered[index]];
-      return reordered;
-    });
+    const current = sources;
+    const index = current.findIndex((source) => source.id === sourceId);
+    const next = index + direction;
+    if (index < 0 || next < 0 || next >= current.length) return;
+    const currentReady = current.filter((source) => source.status === 'ready');
+    const selectedSlices = resolveCrossSourceSelection(buildSourceSegments(currentReady), selectionRange.start, selectionRange.end);
+    const reordered = [...current];
+    [reordered[index], reordered[next]] = [reordered[next], reordered[index]];
+    if (selectedSlices.length) {
+      const nextSegments = buildSourceSegments(reordered.filter((source) => source.status === 'ready'));
+      const nextIndexes = selectedSlices.map((slice) => nextSegments.findIndex((segment) => segment.source.id === slice.sourceId));
+      const contiguous = nextIndexes.every((segmentIndex, position) => segmentIndex >= 0 && (position === 0 || segmentIndex === nextIndexes[position - 1] + 1));
+      const firstSegment = nextSegments[nextIndexes[0]];
+      const lastSegment = nextSegments[nextIndexes[nextIndexes.length - 1]];
+      if (contiguous && firstSegment && lastSegment) {
+        setSelectionRange({ start: firstSegment.start + selectedSlices[0].inPoint, end: lastSegment.start + selectedSlices[selectedSlices.length - 1].outPoint });
+      } else if (firstSegment) {
+        setSelectionRange({ start: firstSegment.start + selectedSlices[0].inPoint, end: firstSegment.start + selectedSlices[0].outPoint });
+        setError('Source order changed; the selected range was narrowed to its first source.');
+      }
+    }
+    setSources(reordered);
   };
 
   const removeSource = (sourceId: string) => {
-    if (queue.some((item) => item.sourceId === sourceId && item.status !== 'completed')) {
+    if (queue.some((item) => item.status !== 'completed' && (item.sourceId === sourceId || item.sourceSegments?.some((segment) => segment.sourceId === sourceId)))) {
       setError('This source has queued work. Finish or remove those jobs before removing it.');
       return;
     }
     const remaining = sources.filter((source) => source.id !== sourceId);
+    const selectedSlices = resolveCrossSourceSelection(sourceSegments, selectionRange.start, selectionRange.end).filter((slice) => slice.sourceId !== sourceId);
+    if (selectedSlices.length) {
+      const nextSegments = buildSourceSegments(remaining.filter((source) => source.status === 'ready'));
+      const firstSegment = nextSegments.find((segment) => segment.source.id === selectedSlices[0].sourceId);
+      const lastSegment = nextSegments.find((segment) => segment.source.id === selectedSlices[selectedSlices.length - 1].sourceId);
+      if (firstSegment && lastSegment) {
+        setSelectionRange({ start: firstSegment.start + selectedSlices[0].inPoint, end: lastSegment.start + selectedSlices[selectedSlices.length - 1].outPoint });
+      }
+    } else if (sources.some((source) => source.id === sourceId && source.status === 'ready')) {
+      setSelectionRange({ start: 0, end: 0 });
+    }
     setSources(remaining);
     if (activeSourceId !== sourceId) return;
     const next = remaining.find((source) => source.status === 'ready');
@@ -354,20 +473,50 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
 
   const applyQueueItem = async (item: GifQueueItem) => {
     setSelectedQueueId(item.id);
-    if (item.sourceId) { const source = sources.find((candidate) => candidate.id === item.sourceId); if (source) { await loadVideo(source.path, item, { ...source }, source.id); return; } }
+    if (item.sourceSegments?.length) {
+      const currentIndexes = item.sourceSegments.map((segment) => sourceSegments.findIndex((candidate) => candidate.source.id === segment.sourceId));
+      const contiguous = currentIndexes.every((index, position) => index >= 0 && (position === 0 || index === currentIndexes[position - 1] + 1));
+      const first = item.sourceSegments[0];
+      const source = sources.find((candidate) => candidate.id === first.sourceId);
+      if (!source) { setError('A source used by this combined GIF is no longer available.'); return; }
+      if (contiguous) {
+        const firstSegment = sourceSegments[currentIndexes[0]];
+        const lastSegment = sourceSegments[currentIndexes[currentIndexes.length - 1]];
+        const lastQueued = item.sourceSegments[item.sourceSegments.length - 1];
+        setSelectionRange({ start: firstSegment.start + first.inPoint, end: lastSegment.start + lastQueued.outPoint });
+        setVisibleRange(selectionViewport({ inPoint: firstSegment.start + first.inPoint, outPoint: lastSegment.start + lastQueued.outPoint }, timelineDuration));
+      } else {
+        setError('Source order changed; the queued combined range remains preserved but is not shown as one continuous range.');
+      }
+      await loadVideo(source.path, { width: item.width, fps: item.fps, quality: item.quality, outputDirectory: item.outputDirectory, inPoint: first.inPoint, outPoint: first.outPoint }, { ...source }, source.id);
+      return;
+    }
+    if (item.sourceId) {
+      const source = sources.find((candidate) => candidate.id === item.sourceId);
+      const segment = sourceSegments.find((candidate) => candidate.source.id === item.sourceId);
+      if (source) {
+        if (segment) {
+          setSelectionRange({ start: segment.start + item.inPoint, end: segment.start + item.outPoint });
+          setVisibleRange(selectionViewport({ inPoint: segment.start + item.inPoint, outPoint: segment.start + item.outPoint }, timelineDuration));
+        }
+        await loadVideo(source.path, item, { ...source }, source.id); return;
+      }
+    }
     else if (!video || video.path !== item.sourcePath) { await loadVideo(item.sourcePath, item); return; }
-    else { setInPoint(clampTime(item.inPoint, video.duration)); setOutPoint(clampTime(item.outPoint, video.duration)); setWidth(item.width); setFps(item.fps); setQuality(item.quality); setOutputDirectory(item.outputDirectory); setVisibleRange(selectionViewport(item, video.duration)); seek(item.inPoint); }
+    else {
+      setSelectionRange({ start: clampTime(item.inPoint, timelineDuration), end: clampTime(item.outPoint, timelineDuration) });
+      setWidth(item.width); setFps(item.fps); setQuality(item.quality); setOutputDirectory(item.outputDirectory);
+      setVisibleRange(selectionViewport(item, timelineDuration || video.duration)); seek(item.inPoint);
+    }
   };
 
   const updateFromPointer = useCallback((clientX: number, handle: Handle) => {
     if (!video || !timelineRef.current || !activeSegment) return;
     const globalValue = timeFromPointer(clientX, timelineRef.current.getBoundingClientRect(), visibleRange, timelineDuration);
     if (handle === 'playhead') { seekGlobal(globalValue); return; }
-    const localValue = clampTime(globalValue - activeSegment.start, video.duration);
-    const next = snapToFrame(localValue, video.frameRateMode === 'vfr' ? undefined : video.fps, video.duration);
-    if (handle === 'in') { const moved = moveInMarker(next, outPoint, video.duration); persistSelection(moved.inPoint, moved.outPoint); }
-    else if (handle === 'out') { const moved = moveOutMarker(inPoint, next, video.duration); persistSelection(moved.inPoint, moved.outPoint); }
-  }, [activeSegment, inPoint, outPoint, persistSelection, seekGlobal, timelineDuration, video, visibleRange]);
+    if (handle === 'in') setGlobalSelection(globalValue, selectionEndGlobal);
+    else if (handle === 'out') setGlobalSelection(selectionStartGlobal, globalValue);
+  }, [activeSegment, seekGlobal, selectionEndGlobal, selectionStartGlobal, setGlobalSelection, timelineDuration, video, visibleRange]);
   const handleTimelinePointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => { if (event.button !== 0 || (event.target as HTMLElement).closest('[data-timeline-handle]')) return; event.currentTarget.setPointerCapture?.(event.pointerId); setDraggingHandle('playhead'); updateFromPointer(event.clientX, 'playhead'); }, [updateFromPointer]);
   const handleTimelinePointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => { if (draggingHandle) updateFromPointer(event.clientX, draggingHandle); }, [draggingHandle, updateFromPointer]);
   const handleTimelinePointerStop = useCallback(() => setDraggingHandle(null), []);
@@ -387,9 +536,25 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
     setVisibleRange({ start, end: start + span });
   }, [timelineDuration, video, visibleRange]);
   const togglePlayback = useCallback(() => { if (!videoRef.current) return; if (videoRef.current.paused) void videoRef.current.play(); else videoRef.current.pause(); }, []);
-  const setInAtPlayhead = useCallback(() => { if (!video) return; const next = snapToFrame(currentTime, video.frameRateMode === 'vfr' ? undefined : video.fps, video.duration); const moved = moveInMarker(next, outPoint, video.duration); persistSelection(moved.inPoint, moved.outPoint); if (videoRef.current?.paused && next !== currentTime) seek(next); }, [currentTime, outPoint, persistSelection, seek, video]);
-  const setOutAtPlayhead = useCallback(() => { if (!video) return; const next = snapToFrame(currentTime, video.frameRateMode === 'vfr' ? undefined : video.fps, video.duration); const moved = moveOutMarker(inPoint, next, video.duration); persistSelection(moved.inPoint, moved.outPoint); if (videoRef.current?.paused && next !== currentTime) seek(next); }, [currentTime, inPoint, persistSelection, seek, video]);
-  const commitTimeFields = useCallback(() => { if (!video) return; persistSelection(snapToFrame(clampTime(inPoint, video.duration), video.frameRateMode === 'vfr' ? undefined : video.fps, video.duration), snapToFrame(clampTime(outPoint, video.duration), video.frameRateMode === 'vfr' ? undefined : video.fps, video.duration)); }, [inPoint, outPoint, persistSelection, video]);
+  const setInAtPlayhead = useCallback(() => {
+    if (!video) return;
+    const next = activeSegment && video.frameRateMode !== 'vfr'
+      ? activeSegment.start + snapToFrame(currentTime, video.fps, video.duration)
+      : currentGlobalTime;
+    setGlobalSelection(next, selectionEndGlobal);
+    if (videoRef.current?.paused && next !== currentGlobalTime) seek(next - (activeSegment?.start ?? 0));
+  }, [activeSegment, currentGlobalTime, currentTime, seek, selectionEndGlobal, setGlobalSelection, video]);
+  const setOutAtPlayhead = useCallback(() => {
+    if (!video) return;
+    const next = activeSegment && video.frameRateMode !== 'vfr'
+      ? activeSegment.start + snapToFrame(currentTime, video.fps, video.duration)
+      : currentGlobalTime;
+    setGlobalSelection(selectionStartGlobal, next);
+    if (videoRef.current?.paused && next !== currentGlobalTime) seek(next - (activeSegment?.start ?? 0));
+  }, [activeSegment, currentGlobalTime, currentTime, seek, selectionStartGlobal, setGlobalSelection, video]);
+  const commitTimeFields = useCallback(() => {
+    setGlobalSelection(selectionStartGlobal, selectionEndGlobal);
+  }, [selectionEndGlobal, selectionStartGlobal, setGlobalSelection]);
 
   useEffect(() => {
     if (!draggingHandle) return;
@@ -398,9 +563,20 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
     return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); };
   }, [draggingHandle, visibleRange, video, inPoint, outPoint, currentTime, seek]);
 
-  const validSelection = Boolean(video && isValidSelection(inPoint, outPoint, video.duration));
-  const nextName = () => { const stem = sourceStem(video?.path ?? 'video'); let index = 1; while (queue.some((item) => item.name === `${stem}_${String(index).padStart(3, '0')}.gif`)) index += 1; return `${stem}_${String(index).padStart(3, '0')}.gif`; };
-  const snapshot = (name: string): GifQueueItem | null => !video || !validSelection ? null : ({ id: crypto.randomUUID(), sourceId: activeSourceId ?? undefined, sourcePath: video.path, sourceName: fileName(video.path), name, inPoint, outPoint, width, fps, quality, outputDirectory, status: 'queued' });
+  const validSelection = Boolean(video && selectionCanvas && selectionEndGlobal > selectionStartGlobal && selectionSlices.length > 0);
+  const nextName = () => {
+    const stem = selectionSlices.length > 1
+      ? `${sourceStem(selectionSlices[0]?.sourcePath ?? 'video')}_to_${sourceStem(selectionSlices[selectionSlices.length - 1]?.sourcePath ?? 'video')}`
+      : sourceStem(selectionSlices[0]?.sourcePath ?? video?.path ?? 'video');
+    let index = 1; while (queue.some((item) => item.name === `${stem}_${String(index).padStart(3, '0')}.gif`)) index += 1; return `${stem}_${String(index).padStart(3, '0')}.gif`;
+  };
+  const snapshot = (name: string): GifQueueItem | null => {
+    if (!video || !validSelection) return null;
+    const segments: GifQueueSegment[] = selectionSlices.map((segment) => ({ ...segment }));
+    const canvas: GifCanvasSnapshot = { aspectRatio: canvasAspect, customAspectRatio: canvasAspect === 'custom' ? customAspect : undefined, width: selectionCanvas!.width, height: selectionCanvas!.height, scalingMode: canvasScaling, paddingColor };
+    const optimizedSingleSource = segments.length === 1 && canvasAspect === 'first-source' && canvasScaling === 'fit';
+    return { id: crypto.randomUUID(), sourceId: segments[0]?.sourceId, sourcePath: segments[0]?.sourcePath ?? video.path, sourceName: segments[0]?.sourceName ?? fileName(video.path), name, inPoint: segments.length === 1 ? segments[0].inPoint : selectionStartGlobal, outPoint: segments.length === 1 ? segments[0].outPoint : selectionEndGlobal, width: canvas.width, height: canvas.height, fps, quality, outputDirectory, status: 'queued', renderMode: optimizedSingleSource ? 'single' : 'cross-source', sourceSegments: optimizedSingleSource ? undefined : segments, canvas: optimizedSingleSource ? undefined : canvas };
+  };
   const addToQueue = () => {
     if (!video) return;
     if (!validSelection) { setError('Choose an In/Out range with a duration greater than zero.'); return; }
@@ -409,14 +585,19 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   const updateClip = () => {
     if (!selectedQueueId || !video) return;
     if (!validSelection) { setError('Choose an In/Out range with a duration greater than zero.'); return; }
-    updateQueueItem(selectedQueueId, { sourceId: activeSourceId ?? undefined, sourcePath: video.path, sourceName: fileName(video.path), inPoint, outPoint, width, fps, quality, outputDirectory, status: 'queued', error: undefined, outputPath: undefined }); setMessage('Clip updated. Its saved settings are now refreshed.'); setError(null);
+    const existing = queue.find((item) => item.id === selectedQueueId);
+    const next = existing ? snapshot(existing.name) : null;
+    if (!next) return;
+    const { id: _id, ...patch } = next;
+    updateQueueItem(selectedQueueId, { ...patch, status: 'queued', error: undefined, outputPath: undefined });
+    setMessage('Clip updated. Its saved settings are now refreshed.'); setError(null);
   };
   const renderOne = async (item: GifQueueItem) => {
     updateQueueItem(item.id, { status: 'rendering', progress: 0, error: undefined });
     setRenderProgress(0);
     setRenderSession((session) => ({ ...session, currentId: item.id, startedAt: Date.now() }));
     try {
-      const output = await invoke<string>('export_video_to_gif', { options: { inputPath: item.sourcePath, inPoint: item.inPoint, outPoint: item.outPoint, width: item.width, fps: item.fps, quality: item.quality, outputDirectory: item.outputDirectory || null, outputFilename: item.name } });
+      const output = await invoke<string>('export_video_to_gif', { options: { inputPath: item.sourcePath, inPoint: item.inPoint, outPoint: item.outPoint, width: item.width, fps: item.fps, quality: item.quality, outputDirectory: item.outputDirectory || null, outputFilename: item.name, renderMode: item.renderMode, sourceSegments: item.sourceSegments, canvas: item.canvas } });
       updateQueueItem(item.id, { status: 'completed', progress: 1, elapsedMs: renderSession.startedAt ? Date.now() - renderSession.startedAt : undefined, outputPath: output, error: undefined }); return true;
     } catch (renderError) { const detail = String(renderError); updateQueueItem(item.id, { status: /cancel/i.test(detail) ? 'cancelled' : 'failed', error: detail }); return false; }
   };
@@ -466,11 +647,11 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
     'video.setOut': setOutAtPlayhead,
     'video.zoomIn': () => handleZoom(2),
     'video.zoomOut': () => handleZoom(0.5),
-    'video.fitTimeline': () => { if (video) setVisibleRange(fitTimeline(video.duration)); },
-    'video.homeSelection': () => seek(inPoint),
-    'video.endSelection': () => seek(outPoint),
-    'video.goToIn': () => seek(inPoint),
-    'video.goToOut': () => seek(outPoint),
+    'video.fitTimeline': () => { if (video) setVisibleRange(fitTimeline(timelineDuration || video.duration)); },
+    'video.homeSelection': () => seekGlobal(selectionStartGlobal),
+    'video.endSelection': () => seekGlobal(selectionEndGlobal),
+    'video.goToIn': () => seekGlobal(selectionStartGlobal),
+    'video.goToOut': () => seekGlobal(selectionEndGlobal),
     'video.addVideos': chooseVideo,
     'video.previousSource': () => switchSource(-1),
     'video.nextSource': () => switchSource(1),
@@ -486,33 +667,86 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   }, active && !clearQueueOpen);
   const startRename = (item: GifQueueItem) => { setRenameId(item.id); setRenameValue(item.name); };
   const commitRename = () => { if (!renameId) return; const next = renameValue.trim(); if (next) updateQueueItem(renameId, { name: next.endsWith('.gif') ? next : `${next}.gif`, status: 'queued', outputPath: undefined, error: undefined }); setRenameId(null); };
-  const openOutput = async (item: GifQueueItem) => { if (!item.outputPath) { setError('This GIF has no completed output yet.'); return; } try { await openPath(item.outputPath); setError(null); } catch (openError) { setError(`Could not open ${item.name}: ${String(openError)}`); } };
-  const revealOutput = async (item: GifQueueItem) => { if (!item.outputPath) { setError('This GIF has no completed output yet.'); return; } try { await revealItemInDir(item.outputPath); setError(null); } catch (revealError) { setError(`Could not reveal ${item.name}: ${String(revealError)}`); } };
+  const outputAccessRequest = (item: GifQueueItem) => ({ path: item.outputPath ?? '', allowedDirectory: item.outputDirectory || parentDirectory(item.sourceSegments?.[0]?.sourcePath ?? item.sourcePath) });
+  const openOutput = async (item: GifQueueItem) => {
+    if (!item.outputPath) { setError('This GIF has no completed output yet.'); return; }
+    try { await invoke('open_gif_output', { request: outputAccessRequest(item) }); setError(null); }
+    catch (openError) { setError(`Could not open ${item.name}: ${String(openError)}`); }
+  };
+  const revealOutput = async (item: GifQueueItem) => {
+    if (!item.outputPath) { setError('This GIF has no completed output yet.'); return; }
+    try { await invoke('reveal_gif_output', { request: outputAccessRequest(item) }); setError(null); }
+    catch (revealError) { setError(`Could not reveal ${item.name}: ${String(revealError)}`); }
+  };
   const openSummaryFolder = async () => {
     if (!renderSummary?.folders.length) return;
     if (renderSummary.folders.length > 1) { setMessage('Outputs span multiple folders; use Show in Finder/Explorer on each completed row.'); return; }
-    try { await openPath(renderSummary.folders[0]); } catch (openError) { setError(`Could not open output folder: ${String(openError)}`); }
+    try { await invoke('open_gif_output_folder', { directory: renderSummary.folders[0] }); } catch (openError) { setError(`Could not open output folder: ${String(openError)}`); }
   };
 
-  const statusCounts = useMemo(() => ({ pending: queue.filter((item) => item.status === 'queued' || item.status === 'cancelled').length, rendering: queue.filter((item) => item.status === 'rendering').length, completed: queue.filter((item) => item.status === 'completed').length, failed: queue.filter((item) => item.status === 'failed').length }), [queue]);
-  const pendingItems = statusCounts.pending;
-  const renderableItems = pendingItems + statusCounts.failed;
+  const statusCounts = useMemo(() => summarizeQueue(queue.map((item) => item.status)), [queue]);
+  const pendingItems = statusCounts.queued;
+  const renderableItems = statusCounts.renderable;
+  const shortcutPreset = useMemo(() => activeShortcutPreset({ presets: shortcutPresets, activePresetId }), [activePresetId, shortcutPresets]);
+  const shortcutBinding = (id: ShortcutActionId) => {
+    const action = getShortcutAction(id);
+    const binding = Object.prototype.hasOwnProperty.call(shortcutPreset.bindings, id) ? shortcutPreset.bindings[id] : action?.defaultBinding ?? null;
+    return formatBinding(binding ?? null);
+  };
   const ticks = useMemo(() => video ? buildTicks(visibleRange, video.fps) : [], [video, visibleRange]);
   const zoomLevel = timelineDuration > 0 && visibleRange.end > visibleRange.start ? Math.max(1, timelineDuration / (visibleRange.end - visibleRange.start)) : 1;
   const renderElapsed = renderSession.startedAt ? Math.max(0, renderTick - renderSession.startedAt) : 0;
   const currentRender = renderSession.currentId ? queue.find((item) => item.id === renderSession.currentId) : null;
+  const visibleMessage = error || (message && !/^Render complete:/i.test(message) ? message : null);
   const PlaybackIcon = playing ? Pause : Play;
   const queueCopy = getRenderQueueCopy();
+  const renderQueueItem = (item: GifQueueItem) => {
+    const sourceCount = queueItemSourceCount(item);
+    const duration = queueItemDuration(item);
+    const progressValue = item.progress ?? renderProgress;
+    const determinate = hasDeterminateProgress(progressValue);
+    return <div key={item.id} className={`video-gif-queue-row rounded-xl border p-4 transition ${selectedQueueId === item.id ? 'border-blue-500/50 bg-blue-500/5' : ''}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="video-gif-queue-thumb flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg"><Film className="h-5 w-5" /></div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="truncate text-base font-medium text-zinc-100">{renameId === item.id ? <input autoFocus value={renameValue} onChange={(event) => setRenameValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') commitRename(); if (event.key === 'Escape') setRenameId(null); }} onBlur={commitRename} className="theme-surface-control rounded-lg border px-2 py-1 text-sm" /> : item.name}</span>
+            <span className={`flex items-center gap-1 text-sm ${statusClass[item.status]}`}>{item.status === 'rendering' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{item.status === 'completed' && <CheckCircle2 className="h-3.5 w-3.5" />}{statusLabel[item.status]}</span>
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs theme-text-muted"><span>{sourceCount} source{sourceCount === 1 ? '' : 's'}</span><span>{formatTime(duration, true)}</span><span>{item.width} × {item.height ?? '—'}</span><span>{item.fps} FPS</span><span>Q{item.quality}</span></div>
+          {item.status === 'rendering' && <div className="mt-2 flex items-center gap-2"><div className="video-gif-progress-track h-2 flex-1 overflow-hidden rounded-full">{determinate ? <div className="h-full rounded-full bg-blue-400 transition-all" style={{ width: `${Math.round(progressValue * 100)}%` }} /> : <div className="video-gif-progress-indeterminate h-full rounded-full bg-blue-400" />}</div><span className="text-xs text-blue-300">{determinate ? `${Math.round(progressValue * 100)}%` : 'Preparing…'} · {formatTime(renderElapsed / 1000, true)}</span></div>}
+          {item.error && <div className="mt-1 break-words text-sm text-red-400">{item.error}</div>}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" aria-label="Select and edit clip" title="Edit clip" onClick={() => void applyQueueItem(item)} className="theme-surface-control rounded-lg border p-2"><Eye className="h-4 w-4" /></button>
+          {item.status === 'completed' && <>
+            <button type="button" aria-label="Open GIF" title="Open GIF" onClick={() => void openOutput(item)} className="theme-surface-control flex items-center gap-1 rounded-lg border px-2 py-2 text-sm"><Play className="h-3.5 w-3.5" /> Open GIF</button>
+            <button type="button" aria-label="Show GIF in Finder or Explorer" title="Show in Finder / Explorer" onClick={() => void revealOutput(item)} className="theme-surface-control rounded-lg border p-2"><FolderOpen className="h-4 w-4" /></button>
+          </>}
+          <details className="relative">
+            <summary aria-label="More actions" title="More actions" className="theme-surface-control flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-lg border"><MoreHorizontal className="h-4 w-4" /></summary>
+            <div className="theme-surface-elevated absolute right-0 top-10 z-30 min-w-36 rounded-xl border p-1 shadow-xl">
+              <button type="button" onClick={() => startRename(item)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm video-gif-menu-item"><Save className="h-3.5 w-3.5" /> Rename</button>
+              <button type="button" onClick={() => duplicateQueueItem(item.id, `${item.name.replace(/\.gif$/i, '')}-copy.gif`)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm video-gif-menu-item"><Copy className="h-3.5 w-3.5" /> Duplicate</button>
+              <button type="button" disabled={busy} onClick={() => void renderItems([item])} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm video-gif-menu-item disabled:opacity-40"><Download className="h-3.5 w-3.5" /> Render this clip</button>
+              <button type="button" disabled={busy} onClick={() => { removeQueueItem(item.id); if (selectedQueueId === item.id) setSelectedQueueId(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm video-gif-menu-item video-gif-menu-danger disabled:opacity-40"><X className="h-3.5 w-3.5" /> Remove</button>
+            </div>
+          </details>
+        </div>
+      </div>
+    </div>;
+  };
   useEffect(() => {
-    if (timelineDuration > 0 && visibleRange.end > 0 && timelineDuration > visibleRange.end + 0.001) setVisibleRange(fitTimeline(timelineDuration));
-  }, [timelineDuration, visibleRange.end]);
+    if (timelineDuration <= 0) return;
+    setVisibleRange((range) => clampVisibleRange(range, timelineDuration));
+  }, [timelineDuration]);
 
   return <main className="video-gif-workspace flex-1 overflow-y-auto p-4 md:p-6">
     <div className="mx-auto w-full max-w-6xl space-y-4">
       <section className="video-gif-panel rounded-3xl border p-4 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0"><div className="flex items-center gap-2"><Film className="h-4 w-4 text-blue-400" /><h2 className="text-base font-semibold text-zinc-100">Video to GIF</h2></div><p className="mt-1 truncate text-xs text-zinc-400">{video ? fileName(video.path) : 'Make GIF clips from one or more videos.'}</p>{video && <p className="mt-1 text-xs text-slate-400">{video.width} × {video.height} · {video.fps ? `${video.fps.toFixed(2)} FPS` : 'FPS unavailable'} · {formatTime(video.duration)}</p>}</div>
-          <button type="button" onClick={chooseVideo} className="theme-surface-control flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium"><FolderOpen className="h-4 w-4" /> Add videos <span className="text-xs text-zinc-500">{getShortcutLabel('video.addVideos')}</span></button>
+          <button type="button" onClick={chooseVideo} className="theme-surface-control flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium"><FolderOpen className="h-4 w-4" /> Add videos {shortcutBinding('video.addVideos') && <kbd className="rounded border px-1.5 py-0.5 text-xs text-zinc-400">{shortcutBinding('video.addVideos')}</kbd>}</button>
         </div>
         {sources.length > 0 && <div className="mt-4 rounded-xl border p-2 theme-surface-elevated"><button type="button" onClick={() => setSourceListOpen((openState) => !openState)} className="flex w-full items-center justify-between px-2 py-1 text-left text-xs font-semibold theme-text-primary"><span>Sources <span className="theme-text-muted">{sources.filter((source) => source.status === 'ready').length}/{sources.length} ready</span></span>{sourceListOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}</button>{sourceListOpen && <div className="mt-1 space-y-1">{sources.map((source, index) => <div key={source.id} className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-xs ${source.id === activeSourceId ? 'border-blue-500/50 bg-blue-500/5' : ''}`}><button type="button" disabled={source.status !== 'ready'} onClick={() => void selectSource(source.id)} className="min-w-0 flex-1 truncate text-left theme-text-primary disabled:opacity-50"><span>{source.name}</span><span className="ml-2 theme-text-muted">{source.status === 'loading' ? 'Loading…' : source.status === 'error' ? 'Unavailable' : formatTime(source.duration)}</span></button><button type="button" aria-label="Move source up" title="Move source up" disabled={index === 0} onClick={() => moveSource(source.id, -1)} className="theme-text-muted disabled:opacity-30"><ChevronUp className="h-3.5 w-3.5" /></button><button type="button" aria-label="Move source down" title="Move source down" disabled={index === sources.length - 1} onClick={() => moveSource(source.id, 1)} className="theme-text-muted disabled:opacity-30"><ChevronDown className="h-3.5 w-3.5" /></button><button type="button" aria-label={`Remove ${source.name}`} title="Remove source" onClick={() => removeSource(source.id)} className="theme-text-muted hover:text-red-300"><X className="h-3.5 w-3.5" /></button></div>)}</div>}</div>}
         {!video ? <div onClick={chooseVideo} className="video-gif-empty mt-4 flex min-h-48 cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed"><Play className="mb-2 h-8 w-8" /><span className="text-sm">Add videos to get started</span><span className="mt-1 text-xs">You can select more than one source.</span></div> : <>
@@ -523,27 +757,25 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
 
       {video && <>
         <section className="video-gif-panel rounded-2xl border p-3 md:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold text-zinc-100">Timeline</h3><p className="mt-0.5 text-[11px] text-zinc-500">{sources.length > 1 ? 'Global timeline · In/Out stay on the selected source.' : 'Drag to pick a range. Use 1 / 2 to zoom.'}</p></div><div className="flex items-center gap-1"><button type="button" aria-label="Zoom out timeline" title="Zoom out" onClick={() => handleZoom(0.5)} className="theme-surface-control h-8 rounded-lg border px-2"><Minus className="h-3.5 w-3.5" /></button><span className="video-gif-info-card min-w-12 rounded-lg px-2 py-1.5 text-center text-xs font-semibold">{zoomLevel.toFixed(1)}×</span><button type="button" aria-label="Zoom in timeline" title="Zoom in" onClick={() => handleZoom(2)} className="theme-surface-control h-8 rounded-lg border px-2"><Plus className="h-3.5 w-3.5" /></button><button type="button" aria-label="Fit timeline" title="Fit" onClick={() => setVisibleRange(fitTimeline(timelineDuration || video.duration))} className="theme-surface-control flex h-8 items-center gap-1 rounded-lg border px-2 text-xs"><Maximize2 className="h-3.5 w-3.5" /> Fit</button></div></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-semibold text-zinc-100">Timeline</h3><div className="flex items-center gap-1"><button type="button" aria-label="Zoom out timeline" title="Zoom out" onClick={() => handleZoom(0.5)} className="theme-surface-control h-8 rounded-lg border px-2"><Minus className="h-3.5 w-3.5" /></button><span className="video-gif-info-card min-w-12 rounded-lg px-2 py-1.5 text-center text-sm font-semibold">{zoomLevel.toFixed(1)}×</span><button type="button" aria-label="Zoom in timeline" title="Zoom in" onClick={() => handleZoom(2)} className="theme-surface-control h-8 rounded-lg border px-2"><Plus className="h-3.5 w-3.5" /></button><button type="button" aria-label="Fit timeline" title="Fit timeline" onClick={() => setVisibleRange(fitTimeline(timelineDuration || video.duration))} className="theme-surface-control flex h-8 items-center gap-1 rounded-lg border px-2 text-xs"><Maximize2 className="h-3.5 w-3.5" /> Fit timeline</button></div></div>
           <div className="video-gif-timeline-shell mt-2 rounded-xl p-1"><TimelineTrack video={video} timelineDuration={timelineDuration || video.duration} visibleRange={visibleRange} currentGlobalTime={currentGlobalTime} selectionStartGlobal={selectionStartGlobal} selectionEndGlobal={selectionEndGlobal} segments={sourceSegments} activeSourceId={activeSourceId ?? ''} ticks={ticks} timelineRef={timelineRef} onPointerDown={handleTimelinePointerDown} onPointerMove={handleTimelinePointerMove} onPointerStop={handleTimelinePointerStop} onWheel={handleTimelineWheel} onMarkerPointerDown={handleMarkerPointerDown} onOverviewClick={handleOverviewClick} /></div>
-          <div className="video-gif-summary-row mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg px-2 py-1.5 text-xs"><div><span className="text-blue-300">In</span> <span className="font-mono text-zinc-100">{formatTime(inPoint, true)}</span></div><div><span className="text-emerald-300">Out</span> <span className="font-mono text-zinc-100">{formatTime(outPoint, true)}</span></div><div><span className="text-slate-400">Length</span> <span className="font-mono text-zinc-100">{formatTime(Math.max(0, outPoint - inPoint), true)}</span></div>{sources.length > 1 && <div className="theme-text-muted">Global {formatTime(currentGlobalTime, true)} / {formatTime(timelineDuration, true)}</div>}</div>
-          <div className="mt-2 flex flex-wrap items-end gap-2"><TimeField label="In" value={inPoint} accent="text-blue-300" onChange={(value) => { const moved = moveInMarker(value, outPoint, video.duration); persistSelection(moved.inPoint, moved.outPoint); }} onCommit={commitTimeFields} /><TimeField label="Out" value={outPoint} accent="text-emerald-300" onChange={(value) => { const moved = moveOutMarker(inPoint, value, video.duration); persistSelection(moved.inPoint, moved.outPoint); }} onCommit={commitTimeFields} /><button type="button" onClick={setInAtPlayhead} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs">Set In</button><button type="button" onClick={setOutAtPlayhead} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs">Set Out</button><button type="button" onClick={() => setVisibleRange(fitTimeline(timelineDuration || video.duration))} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs">Fit</button></div>
+          <div className="video-gif-summary-row mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg px-2 py-1.5 text-sm"><span><span className="text-blue-300">In</span> <span className="font-mono text-zinc-100">{formatTime(selectionStartGlobal, true)}</span></span><span><span className="text-emerald-300">Out</span> <span className="font-mono text-zinc-100">{formatTime(selectionEndGlobal, true)}</span></span><span><span className="text-slate-400">Length</span> <span className="font-mono text-zinc-100">{formatTime(Math.max(0, selectionEndGlobal - selectionStartGlobal), true)}</span></span><span className="theme-text-muted">{selectionSlices.length} source{selectionSlices.length === 1 ? '' : 's'} included</span></div>
+          <div className="mt-2 flex flex-wrap items-end gap-2"><TimeField label="In" value={selectionStartGlobal} accent="text-blue-300" onChange={(value) => setGlobalSelection(value, selectionEndGlobal)} onCommit={commitTimeFields} /><TimeField label="Out" value={selectionEndGlobal} accent="text-emerald-300" onChange={(value) => setGlobalSelection(selectionStartGlobal, value)} onCommit={commitTimeFields} /><button type="button" onClick={setInAtPlayhead} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs">Set In</button><button type="button" onClick={setOutAtPlayhead} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs">Set Out</button></div>
           {video.frameRateMode === 'vfr' && <div className="mt-2 flex gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-1.5 text-[11px] text-amber-300"><AlertTriangle className="h-3.5 w-3.5 shrink-0" /> VFR video: markers use timestamps.</div>}
         </section>
 
-        <section className="video-gif-panel rounded-2xl border p-4 md:p-5">
-          <div className="flex flex-wrap items-end gap-3"><div className="flex-1"><div className="mb-2 flex items-center gap-2 text-xs font-semibold text-zinc-300"><SlidersHorizontal className="h-3.5 w-3.5 text-blue-400" /> GIF settings</div><div className="grid grid-cols-2 gap-3 md:grid-cols-4"><label className="text-[11px] text-zinc-400">Width<input aria-label="GIF width" type="number" min="16" max="4096" value={width} onChange={(event) => setWidth(Number(event.target.value))} className="theme-surface-control mt-1 h-10 w-full rounded-xl border px-3 text-sm" /></label><label className="text-[11px] text-zinc-400">FPS<input aria-label="GIF FPS" type="number" min="1" max="60" value={fps} onChange={(event) => setFps(Number(event.target.value))} className="theme-surface-control mt-1 h-10 w-full rounded-xl border px-3 text-sm" /></label><label className="text-[11px] text-zinc-400">Quality <span className="text-zinc-200">{quality}</span><input aria-label="GIF quality" type="range" min="1" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} className="mt-3 w-full accent-blue-500" /></label><div className="text-[11px] text-zinc-400">Output folder<button type="button" onClick={chooseOutputDirectory} title="Choose output folder" className="theme-surface-control mt-1 flex h-10 w-full items-center gap-2 rounded-xl border px-3 text-left text-xs"><FolderOpen className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{outputDirectory || 'Same as input'}</span></button></div></div></div>{selectedQueueId ? <button type="button" onClick={updateClip} disabled={!validSelection || busy} className="h-10 rounded-xl bg-blue-600 px-4 text-xs font-semibold disabled:opacity-40"><Save className="mr-1 inline h-3.5 w-3.5" /> Update clip</button> : <button type="button" onClick={addToQueue} disabled={!validSelection || busy} className="h-10 rounded-xl bg-blue-600 px-4 text-sm font-semibold disabled:opacity-40"><Plus className="mr-1 inline h-4 w-4" /> Add clip <span className="text-blue-200">· Enter</span></button>}</div>{selectedQueueId && <p className="mt-2 text-[11px] text-amber-300">Editing a saved clip; changes apply only after Update.</p>}
-        </section>
+        <GifSettingsPanel canvasAspect={canvasAspect} customAspect={customAspect} canvasScaling={canvasScaling} width={width} fps={fps} quality={quality} paddingColor={paddingColor} selectionCanvas={selectionCanvas} outputDirectory={outputDirectory} selectedQueueId={selectedQueueId} busy={busy} validSelection={validSelection} onAspectChange={setCanvasAspect} onCustomAspectChange={setCustomAspect} onScalingChange={setCanvasScaling} onWidthChange={setWidth} onFpsChange={setFps} onQualityChange={setQuality} onPaddingChange={setPaddingColor} onChooseDirectory={() => void chooseOutputDirectory()} addClipShortcut={shortcutBinding('queue.addToQueue')} onAddClip={addToQueue} onUpdateClip={updateClip} />
       </>}
 
       <section className="video-gif-panel rounded-2xl border p-4 md:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-sm font-semibold text-zinc-100">Render Queue</h3><p className="mt-0.5 text-xs text-zinc-400">{statusCounts.completed} done · {pendingItems} pending{statusCounts.failed ? ` · ${statusCounts.failed} failed` : ''}{statusCounts.rendering ? ` · ${statusCounts.rendering} rendering` : ''}</p></div><div className="flex flex-wrap items-center gap-2">{statusCounts.failed > 0 && <button type="button" onClick={retryFailed} disabled={busy} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs disabled:opacity-40"><RefreshCw className="mr-1 inline h-3.5 w-3.5" /> Retry failed</button>}<button type="button" onClick={clearCompleted} disabled={busy || renderingAll || statusCounts.rendering > 0 || statusCounts.completed === 0} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-40">Clear completed</button><button type="button" onClick={requestClearQueue} disabled={busy || renderingAll || statusCounts.rendering > 0 || queue.length === 0} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="mr-1 inline h-3.5 w-3.5" /> {queueCopy.clearAll}</button>{queue.length === 0 ? <span className="text-xs theme-text-muted">No clips yet</span> : renderableItems > 0 ? <button type="button" onClick={renderAll} disabled={busy} className="h-8 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold disabled:opacity-40">Render {renderableItems}</button> : <span className="flex items-center gap-1 text-xs text-emerald-400"><CheckCircle2 className="h-4 w-4" /> All done</span>}{renderingAll && <button type="button" onClick={cancelRendering} className="h-8 rounded-lg border border-red-500/30 px-2.5 text-xs text-red-300"><Square className="mr-1 inline h-3.5 w-3.5 fill-current" /> Cancel</button>}</div></div>
-        {queue.length === 0 ? <div className="video-gif-empty mt-3 rounded-lg border border-dashed px-3 py-2.5 text-xs theme-text-muted"><span className="font-medium theme-text-primary">No clips yet.</span> Pick a range, then add your first GIF.</div> : <div className="mt-3 space-y-2">{queue.map((item) => <div key={item.id} className={`video-gif-queue-row rounded-xl border p-3 transition ${selectedQueueId === item.id ? 'border-blue-500/50 bg-blue-500/5' : ''}`}><div className="flex flex-wrap items-center gap-3"><div className="video-gif-queue-thumb flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg"><Film className="h-5 w-5" /></div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="truncate text-sm font-medium text-zinc-100">{renameId === item.id ? <input autoFocus value={renameValue} onChange={(event) => setRenameValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') commitRename(); if (event.key === 'Escape') setRenameId(null); }} onBlur={commitRename} className="theme-surface-control rounded-lg border px-2 py-1 text-sm" /> : item.name}</span><span className={`flex items-center gap-1 text-xs ${statusClass[item.status]}`}>{item.status === 'rendering' && <Loader2 className="h-3 w-3 animate-spin" />}{item.status === 'completed' && <CheckCircle2 className="h-3 w-3" />}{statusLabel[item.status]}</span></div><div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px] text-zinc-500"><span>{formatTime(item.inPoint, true)} → {formatTime(item.outPoint, true)}</span><span>{formatTime(item.outPoint - item.inPoint, true)}</span><span>{item.width}px</span><span>{item.fps} FPS</span><span>Q{item.quality}</span></div>{item.status === 'rendering' && <div className="mt-2 flex items-center gap-2"><div className="video-gif-progress-track h-1.5 flex-1 overflow-hidden rounded-full"><div className="h-full rounded-full bg-blue-400 transition-all" style={{ width: `${Math.max(3, Math.round((item.progress ?? renderProgress) * 100))}%` }} /></div><span className="text-[10px] text-blue-300">{Math.round((item.progress ?? renderProgress) * 100)}% · {formatTime(renderElapsed / 1000, true)}</span></div>}{item.error && <div className="mt-1 break-words text-[10px] text-red-400">{item.error}</div>}{item.outputPath && item.status === 'completed' && <div className="mt-1 truncate text-[10px] text-emerald-400">Saved: {item.outputPath}</div>}</div><div className="flex shrink-0 items-center gap-1"><button type="button" aria-label="Select and edit clip" title="Edit clip" onClick={() => void applyQueueItem(item)} className="theme-surface-control rounded-lg border p-2"><Eye className="h-3.5 w-3.5" /></button>{item.status === 'completed' && <><button type="button" aria-label="Open GIF" title="Open GIF" onClick={() => void openOutput(item)} className="theme-surface-control flex items-center gap-1 rounded-lg border px-2 py-2 text-xs"><Play className="h-3.5 w-3.5" /> Open GIF</button><button type="button" aria-label="Show GIF in Finder or Explorer" title="Show in Finder / Explorer" onClick={() => void revealOutput(item)} className="theme-surface-control rounded-lg border p-2"><Search className="h-3.5 w-3.5" /></button></>}<details className="relative"><summary aria-label="More actions" title="More actions" className="theme-surface-control flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-lg border"><MoreHorizontal className="h-4 w-4" /></summary><div className="theme-surface-elevated absolute right-0 top-10 z-30 min-w-36 rounded-xl border p-1 shadow-xl"><button type="button" onClick={() => startRename(item)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs video-gif-menu-item"><Save className="h-3.5 w-3.5" /> Rename</button><button type="button" onClick={() => duplicateQueueItem(item.id, `${item.name.replace(/\.gif$/i, '')}-copy.gif`)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs video-gif-menu-item"><Copy className="h-3.5 w-3.5" /> Duplicate</button><button type="button" disabled={busy} onClick={() => void renderItems([item])} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs video-gif-menu-item disabled:opacity-40"><Download className="h-3.5 w-3.5" /> Render this clip</button><button type="button" disabled={busy} onClick={() => { removeQueueItem(item.id); if (selectedQueueId === item.id) setSelectedQueueId(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs video-gif-menu-item video-gif-menu-danger disabled:opacity-40"><X className="h-3.5 w-3.5" /> Remove</button></div></details></div></div></div>)}</div>}
+        <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-lg font-semibold text-zinc-100">Render Queue</h3><p className="mt-1 text-sm theme-text-muted">{statusCounts.completed} Completed · {pendingItems} pending{statusCounts.rendering ? ` · ${statusCounts.rendering} rendering` : ''}{statusCounts.failed ? ` · ${statusCounts.failed} failed` : ''}{statusCounts.cancelled ? ` · ${statusCounts.cancelled} cancelled` : ''}</p></div><div className="flex flex-wrap items-center gap-2">{statusCounts.failed > 0 && <button type="button" onClick={retryFailed} disabled={busy} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs disabled:opacity-40"><RefreshCw className="mr-1 inline h-3.5 w-3.5" /> Retry failed</button>}<button type="button" onClick={clearCompleted} disabled={busy || renderingAll || statusCounts.rendering > 0 || statusCounts.completed === 0} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-40">Clear completed</button><button type="button" onClick={requestClearQueue} disabled={busy || renderingAll || statusCounts.rendering > 0 || queue.length === 0} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="mr-1 inline h-3.5 w-3.5" /> {queueCopy.clearAll}</button>{queue.length === 0 ? <span className="text-sm theme-text-muted">No clips yet</span> : renderableItems > 0 ? <button type="button" onClick={renderAll} disabled={busy} className="h-8 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold disabled:opacity-40">Render {renderableItems}</button> : <span className="text-sm theme-text-muted">No runnable clips</span>}{renderingAll && <button type="button" onClick={cancelRendering} className="h-8 rounded-lg border border-red-500/30 px-2.5 text-xs text-red-300"><Square className="mr-1 inline h-3.5 w-3.5 fill-current" /> Cancel</button>}</div></div>
+        {queue.length === 0 ? <div className="video-gif-empty mt-3 rounded-lg border border-dashed px-3 py-3 text-sm theme-text-muted"><span className="font-medium theme-text-primary">No clips yet.</span> Pick a range, then add your first GIF.</div> : <div className="mt-3 space-y-2">{queue.map(renderQueueItem)}</div>}
         {renderSession.currentId && currentRender && <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 text-xs"><Loader2 className="h-4 w-4 animate-spin text-blue-300" /><span className="text-blue-200">Rendering {currentRender.name}</span><span className="text-zinc-400">{renderSession.completed}/{renderSession.total} processed · {formatTime(renderElapsed / 1000, true)} elapsed</span></div>}
-        {renderSummary && <div className="mt-4 flex flex-wrap items-center gap-3 video-gif-queue-row rounded-xl border p-3 text-xs"><Check className="h-4 w-4 text-emerald-400" /><span>{renderSummary.successful} successful · {renderSummary.failed} failed · {renderSummary.cancelled} cancelled</span>{renderSummary.folders.length === 1 && <button type="button" onClick={() => void openSummaryFolder()} className="theme-surface-control rounded-lg border px-2 py-1.5 text-xs"><FolderOpen className="mr-1 inline h-3.5 w-3.5" /> Open Output Folder</button>}{renderSummary.folders.length > 1 && <span className="text-zinc-500">Outputs span multiple folders.</span>}</div>}
+        {renderSummary && <div className="mt-4 flex flex-wrap items-center gap-3 video-gif-queue-row rounded-xl border p-3 text-xs"><Check className="h-4 w-4 text-emerald-400" /><span>{formatRenderSummary(renderSummary)}</span>{renderSummary.folders.length === 1 && <button type="button" onClick={() => void openSummaryFolder()} className="theme-surface-control rounded-lg border px-2 py-1.5 text-xs"><FolderOpen className="mr-1 inline h-3.5 w-3.5" /> Open Output Folder</button>}{renderSummary.folders.length > 1 && <span className="text-zinc-500">Outputs span multiple folders.</span>}</div>}
       </section>
 
-      {(message || error) && <div className={`flex items-start gap-2 px-1 text-xs ${error ? 'text-red-400' : 'text-emerald-400'}`}>{error ? <AlertTriangle className="mt-0.5 h-3.5 w-3.5" /> : <Check className="mt-0.5 h-3.5 w-3.5" />}<span>{error || message}</span></div>}
-      <p className="px-1 text-[10px] text-zinc-600">{getShortcutLabel('video.zoomIn')} / {getShortcutLabel('video.zoomOut')} zoom · {getShortcutLabel('video.fitTimeline')} fit · {getShortcutLabel('video.setIn')}/{getShortcutLabel('video.setOut')} set In/Out · {getShortcutLabel('video.playPause')} play · {getShortcutLabel('video.addGifClip')} add</p>
+      {visibleMessage && <div className={`flex items-start gap-2 px-1 text-xs ${error ? 'text-red-400' : 'text-emerald-400'}`}>{error ? <AlertTriangle className="mt-0.5 h-3.5 w-3.5" /> : <Check className="mt-0.5 h-3.5 w-3.5" />}<span>{visibleMessage}</span></div>}
+      <div className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs theme-text-muted"><span><kbd className="shortcut-keycap">{shortcutBinding('video.playPause')}</kbd> Play/Pause</span><span><kbd className="shortcut-keycap">{shortcutBinding('video.setIn')}</kbd> In</span><span><kbd className="shortcut-keycap">{shortcutBinding('video.setOut')}</kbd> Out</span><span><kbd className="shortcut-keycap">{shortcutBinding('video.zoomIn')}</kbd>/<kbd className="shortcut-keycap">{shortcutBinding('video.zoomOut')}</kbd> Zoom</span><span><kbd className="shortcut-keycap">{shortcutBinding('queue.addToQueue')}</kbd> Add clip</span></div>
     </div>
     <ConfirmDialog open={clearQueueOpen} title={queueCopy.confirmTitle} message={queueCopy.confirmMessage(queue.length)} cancelLabel={queueCopy.cancel} confirmLabel={queueCopy.clearAll} onCancel={() => setClearQueueOpen(false)} onConfirm={confirmClearQueue} />
   </main>;

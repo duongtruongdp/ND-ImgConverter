@@ -29,6 +29,30 @@ pub struct GifOptions {
     pub quality: u8,
     pub output_directory: Option<String>,
     pub output_filename: Option<String>,
+    pub render_mode: Option<String>,
+    pub source_segments: Option<Vec<GifSourceSegment>>,
+    pub canvas: Option<GifCanvasOptions>,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct GifSourceSegment {
+    pub source_id: String,
+    pub source_path: String,
+    pub source_name: String,
+    pub in_point: f64,
+    pub out_point: f64,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct GifCanvasOptions {
+    pub aspect_ratio: String,
+    pub custom_aspect_ratio: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    pub scaling_mode: String,
+    pub padding_color: String,
 }
 #[derive(Debug, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -220,7 +244,17 @@ where
     {
         return Err("Invalid trim or GIF settings".into());
     }
-    let input = Path::new(&options.input_path);
+    // A canvas snapshot also selects the generalized path for a one-source
+    // job so explicit aspect/scaling settings are never silently ignored.
+    let normalized_render = options.canvas.is_some() && options.source_segments.is_some();
+    let cross_source = options.render_mode.as_deref() == Some("cross-source") || normalized_render;
+    let input_path = options
+        .source_segments
+        .as_ref()
+        .and_then(|segments| segments.first())
+        .map(|segment| segment.source_path.as_str())
+        .unwrap_or(options.input_path.as_str());
+    let input = Path::new(input_path);
     if !input.exists() {
         return Err("Input video not found".into());
     }
@@ -241,21 +275,36 @@ where
     };
     let output = next_available_path(&dir, &filename);
     let temporary_output = temporary_path(&output);
-    let duration = options.out_point - options.in_point;
-    let vf = format!(
-        "fps={},scale={}:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors={}[p];[s1][p]paletteuse=dither=sierra2_4a",
-        options.fps,
-        options.width,
-        gif_palette_colors(options.quality)
-    );
+    let duration = if cross_source {
+        options
+            .source_segments
+            .as_ref()
+            .ok_or("Cross-source GIF is missing source segments")?
+            .iter()
+            .map(|segment| segment.out_point - segment.in_point)
+            .sum()
+    } else {
+        options.out_point - options.in_point
+    };
     let ffmpeg = tool("ffmpeg")?;
-    let mut child = Command::new(ffmpeg)
-        .args([
-            "-hide_banner",
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-y",
+    let mut command = Command::new(ffmpeg);
+    command.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-y"]);
+    let filter;
+    if cross_source {
+        let segments = options.source_segments.as_ref().unwrap();
+        filter = cross_source_filter(segments, options.canvas.as_ref().ok_or("Cross-source GIF is missing canvas settings")?, options.fps, options.quality)?;
+        for segment in segments {
+            command.args(["-i", &segment.source_path]);
+        }
+        command.args(["-filter_complex", &filter, "-map", "[gif]", "-loop", "0", "-f", "gif"]);
+    } else {
+        filter = format!(
+            "fps={},scale={}:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors={}[p];[s1][p]paletteuse=dither=sierra2_4a",
+            options.fps,
+            options.width,
+            gif_palette_colors(options.quality)
+        );
+        command.args([
             "-i",
             &options.input_path,
             "-ss",
@@ -263,15 +312,15 @@ where
             "-t",
             &duration.to_string(),
             "-vf",
-            &vf,
+            &filter,
             "-loop",
             "0",
             "-f",
             "gif",
-            "-progress",
-            "pipe:2",
-            temporary_output.to_str().unwrap_or("output.gif.part"),
-        ])
+        ]);
+    }
+    let mut child = command
+        .args(["-progress", "pipe:2", temporary_output.to_str().unwrap_or("output.gif.part")])
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("ffmpeg unavailable: {e}"))?;
@@ -284,10 +333,13 @@ where
         });
     }
     on_progress(0.0);
+    let mut ffmpeg_errors = Vec::new();
     loop {
         while let Ok(line) = progress_receiver.try_recv() {
             if let Some(progress) = parse_ffmpeg_progress(&line, duration) {
                 on_progress(progress);
+            } else if !line.trim().is_empty() {
+                ffmpeg_errors.push(line);
             }
         }
         if cancel.load(Ordering::SeqCst) {
@@ -300,7 +352,7 @@ where
             Some(status) if status.success() => break,
             Some(_) => {
                 let _ = std::fs::remove_file(&temporary_output);
-                return Err("FFmpeg failed to export GIF".into());
+                return Err(if ffmpeg_errors.is_empty() { "FFmpeg failed to export GIF".into() } else { format!("FFmpeg failed to export GIF: {}", ffmpeg_errors.join("; ")) });
             }
             None => std::thread::sleep(std::time::Duration::from_millis(80)),
         }
@@ -324,6 +376,81 @@ fn parse_ffmpeg_progress(line: &str, duration: f64) -> Option<f64> {
         value / 1_000_000.0
     };
     Some((seconds / duration.max(0.001)).clamp(0.0, 1.0))
+}
+
+fn cross_source_filter(
+    segments: &[GifSourceSegment],
+    canvas: &GifCanvasOptions,
+    fps: u32,
+    quality: u8,
+) -> Result<String, String> {
+    if segments.is_empty() {
+        return Err("Cross-source GIF needs at least one source segment".into());
+    }
+    if canvas.width < 16 || canvas.height < 16 || canvas.width > 4096 || canvas.height > 4096 {
+        return Err("Canvas dimensions must be between 16 and 4096 pixels".into());
+    }
+    if !matches!(canvas.scaling_mode.as_str(), "fit" | "fill" | "stretch") {
+        return Err("Unsupported canvas scaling mode".into());
+    }
+    if canvas.aspect_ratio.trim().is_empty()
+        || (canvas.aspect_ratio == "custom" && canvas.custom_aspect_ratio.as_deref().unwrap_or("").trim().is_empty())
+    {
+        return Err("Cross-source GIF is missing a valid aspect ratio".into());
+    }
+    let padding = parse_padding_color(&canvas.padding_color)?;
+    let mut filters = Vec::with_capacity(segments.len() + 2);
+    let mut concat_inputs = String::new();
+    for (index, segment) in segments.iter().enumerate() {
+        if !segment.in_point.is_finite()
+            || !segment.out_point.is_finite()
+            || segment.in_point < 0.0
+            || segment.out_point <= segment.in_point
+        {
+            let label = if segment.source_name.is_empty() { &segment.source_id } else { &segment.source_name };
+            return Err(format!("Invalid range for source {label}"));
+        }
+        let input = format!("[{index}:v]");
+        let label = format!("seg{index}");
+        let normalize = match canvas.scaling_mode.as_str() {
+            "fit" => format!(
+                "scale={}:{}:force_original_aspect_ratio=decrease:flags=lanczos,pad={}:{}:(ow-iw)/2:(oh-ih)/2:color={padding}",
+                canvas.width, canvas.height, canvas.width, canvas.height
+            ),
+            "fill" => format!(
+                "scale={}:{}:force_original_aspect_ratio=increase:flags=lanczos,crop={}:{}",
+                canvas.width, canvas.height, canvas.width, canvas.height
+            ),
+            "stretch" => format!("scale={}:{}:flags=lanczos", canvas.width, canvas.height),
+            _ => unreachable!(),
+        };
+        filters.push(format!(
+            "{input}trim=start={}:end={},setpts=PTS-STARTPTS,setsar=1,{normalize},setsar=1,fps={fps},format=rgb24[{label}]",
+            segment.in_point, segment.out_point
+        ));
+        concat_inputs.push_str(&format!("[{label}]"));
+    }
+    filters.push(format!(
+        "{concat_inputs}concat=n={}:v=1:a=0,fps={fps},split[palette_source][gif_source]",
+        segments.len()
+    ));
+    filters.push(format!(
+        "[palette_source]palettegen=max_colors={}[palette]",
+        gif_palette_colors(quality)
+    ));
+    filters.push(format!(
+        "[gif_source][palette]paletteuse=dither=sierra2_4a[gif]"
+    ));
+    Ok(filters.join(";"))
+}
+
+fn parse_padding_color(value: &str) -> Result<String, String> {
+    let trimmed = value.trim();
+    let hex = trimmed.strip_prefix('#').unwrap_or(trimmed);
+    if hex.len() != 6 || !hex.chars().all(|character| character.is_ascii_hexdigit()) {
+        return Err("Padding color must be a six-digit hex color".into());
+    }
+    Ok(format!("0x{hex}"))
 }
 
 fn gif_palette_colors(quality: u8) -> u32 {
@@ -450,7 +577,7 @@ mod tests {
         let inputs = [
             ("fixture source A 你好.mp4", "testsrc=size=160x90:rate=24"),
             ("fixture source B.mp4", "testsrc=size=128x72:rate=30"),
-            ("fixture source C.mp4", "testsrc=size=96x96:rate=15"),
+            ("fixture source C.mp4", "testsrc=size=72x128:rate=15"),
         ]
         .into_iter()
         .map(|(name, source)| {
@@ -495,6 +622,9 @@ mod tests {
                 quality: 80,
                 output_directory: Some(directory.to_string_lossy().into_owned()),
                 output_filename: Some(name.into()),
+                render_mode: None,
+                source_segments: None,
+                canvas: None,
             };
             let output = if index == 0 {
                 export_with_progress(options, cancel.clone(), |progress| {
@@ -544,6 +674,77 @@ mod tests {
                 .ends_with(".gif.part")
         }));
 
+        let explicit_canvas = export(
+            GifOptions {
+                input_path: inputs[2].to_string_lossy().into_owned(),
+                in_point: 0.0,
+                out_point: 1.0,
+                width: 160,
+                fps: 10,
+                quality: 80,
+                output_directory: Some(directory.to_string_lossy().into_owned()),
+                output_filename: Some("single-explicit-canvas.gif".into()),
+                render_mode: Some("cross-source".into()),
+                source_segments: Some(vec![super::GifSourceSegment {
+                    source_id: "c".into(),
+                    source_path: inputs[2].to_string_lossy().into_owned(),
+                    source_name: "fixture source C".into(),
+                    in_point: 0.0,
+                    out_point: 1.0,
+                }]),
+                canvas: Some(super::GifCanvasOptions {
+                    aspect_ratio: "16:9".into(),
+                    custom_aspect_ratio: None,
+                    width: 160,
+                    height: 90,
+                    scaling_mode: "fit".into(),
+                    padding_color: "#000000".into(),
+                }),
+            },
+            cancel.clone(),
+        )
+        .unwrap();
+        let explicit_probe = Command::new(&ffprobe)
+            .args(["-v", "error", "-show_entries", "stream=width,height", "-of", "json", &explicit_canvas])
+            .output()
+            .unwrap();
+        assert!(explicit_probe.status.success());
+        let explicit_metadata: serde_json::Value = serde_json::from_slice(&explicit_probe.stdout).unwrap();
+        assert_eq!(explicit_metadata["streams"][0]["width"].as_u64(), Some(160));
+        assert_eq!(explicit_metadata["streams"][0]["height"].as_u64(), Some(90));
+
+        let combined_segments = vec![
+            super::GifSourceSegment { source_id: "a".into(), source_path: inputs[0].to_string_lossy().into_owned(), source_name: "fixture source A".into(), in_point: 0.5, out_point: 2.5 },
+            super::GifSourceSegment { source_id: "b".into(), source_path: inputs[1].to_string_lossy().into_owned(), source_name: "fixture source B".into(), in_point: 0.2, out_point: 1.8 },
+            super::GifSourceSegment { source_id: "c".into(), source_path: inputs[2].to_string_lossy().into_owned(), source_name: "fixture source C".into(), in_point: 0.0, out_point: 0.8 },
+        ];
+        for (mode, name) in [("fit", "combined-fit.gif"), ("fill", "combined-fill.gif"), ("stretch", "combined-stretch.gif")] {
+            let combined = export(
+                GifOptions {
+                    input_path: inputs[0].to_string_lossy().into_owned(),
+                    in_point: 0.0,
+                    out_point: 4.4,
+                    width: 160,
+                    fps: 10,
+                    quality: 80,
+                    output_directory: Some(directory.to_string_lossy().into_owned()),
+                    output_filename: Some(name.into()),
+                    render_mode: Some("cross-source".into()),
+                    source_segments: Some(combined_segments.clone()),
+                    canvas: Some(super::GifCanvasOptions { aspect_ratio: "1:1".into(), custom_aspect_ratio: None, width: 160, height: 160, scaling_mode: mode.into(), padding_color: "#101010".into() }),
+                },
+                Arc::new(AtomicBool::new(false)),
+            ).unwrap();
+            assert!(std::fs::read(&combined).unwrap().starts_with(b"GIF8"));
+            let probe = Command::new(&ffprobe).args(["-v", "error", "-show_entries", "stream=width,height:format=duration", "-of", "json", &combined]).output().unwrap();
+            assert!(probe.status.success());
+            let metadata: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+            assert_eq!(metadata["streams"][0]["width"].as_u64(), Some(160));
+            assert_eq!(metadata["streams"][0]["height"].as_u64(), Some(160));
+            let duration = metadata["format"]["duration"].as_str().and_then(|value| value.parse::<f64>().ok()).unwrap_or(0.0);
+            assert!((duration - 4.4).abs() <= 0.35, "unexpected combined duration: {duration}");
+        }
+
         let input = &inputs[0];
         std::fs::write(directory.join("clip one.gif"), b"existing").unwrap();
         let collision = export(
@@ -556,6 +757,9 @@ mod tests {
                 quality: 80,
                 output_directory: Some(directory.to_string_lossy().into_owned()),
                 output_filename: Some("clip one.gif".into()),
+                render_mode: None,
+                source_segments: None,
+                canvas: None,
             },
             cancel.clone(),
         )
@@ -572,6 +776,9 @@ mod tests {
                 quality: 80,
                 output_directory: Some(directory.to_string_lossy().into_owned()),
                 output_filename: Some("failed.gif".into()),
+                render_mode: None,
+                source_segments: None,
+                canvas: None,
             },
             cancel.clone(),
         );
@@ -589,6 +796,9 @@ mod tests {
                 quality: 80,
                 output_directory: Some(directory.to_string_lossy().into_owned()),
                 output_filename: Some("cancelled.gif".into()),
+                render_mode: None,
+                source_segments: None,
+                canvas: None,
             },
             cancel,
         );

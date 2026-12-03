@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   fitTimeline,
+  clampVisibleRange,
   isValidSelection,
   moveInMarker,
   moveOutMarker,
@@ -15,6 +16,12 @@ import {
 test('zoom keeps the anchor timestamp stable', () => {
   const zoomed = zoomTimeline(fitTimeline(900), 900, 2, 450);
   assert.deepEqual(zoomed, { start: 225, end: 675 });
+});
+
+test('zoom remains stable across ordinary timeline duration updates', () => {
+  const zoomed = zoomTimeline(fitTimeline(60), 60, 4, 30);
+  assert.deepEqual(clampVisibleRange(zoomed, 120), zoomed);
+  assert.deepEqual(clampVisibleRange({ start: 45, end: 75 }, 60), { start: 30, end: 60 });
 });
 test('zoom clamps at both source boundaries and supports long media', () => {
   assert.deepEqual(zoomTimeline(fitTimeline(900), 900, 4, 0), { start: 0, end: 225 });

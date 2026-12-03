@@ -22,6 +22,14 @@ export type SourceSegment = {
   end: number;
 };
 
+export type CrossSourceSlice = {
+  sourceId: string;
+  sourcePath: string;
+  sourceName: string;
+  inPoint: number;
+  outPoint: number;
+};
+
 export const buildSourceSegments = (sources: VideoSource[]): SourceSegment[] => {
   let offset = 0;
   return sources.map((source) => {
@@ -59,4 +67,49 @@ export const nextSourceId = (segments: SourceSegment[], sourceId: string, direct
   const index = segments.findIndex((segment) => segment.source.id === sourceId);
   const next = index < 0 ? -1 : index + direction;
   return next >= 0 && next < segments.length ? segments[next].source.id : null;
+};
+
+export const resolveCrossSourceSelection = (
+  segments: SourceSegment[],
+  selectionStart: number,
+  selectionEnd: number,
+): CrossSourceSlice[] => {
+  const start = Math.max(0, Math.min(selectionStart, selectionEnd));
+  const end = Math.max(start, Math.max(selectionStart, selectionEnd));
+  if (end - start <= 0.000001) return [];
+
+  return segments.flatMap((segment) => {
+    const overlapStart = Math.max(start, segment.start);
+    const overlapEnd = Math.min(end, segment.end);
+    if (overlapEnd - overlapStart <= 0.000001) return [];
+    return [{
+      sourceId: segment.source.id,
+      sourcePath: segment.source.path,
+      sourceName: segment.source.name,
+      inPoint: Math.max(0, overlapStart - segment.start),
+      outPoint: Math.min(segment.source.duration, overlapEnd - segment.start),
+    }];
+  });
+};
+
+export const parseAspectRatio = (value: string) => {
+  const parts = value.split(':').map(Number);
+  if (parts.length !== 2 || parts.some((part) => !Number.isFinite(part) || part <= 0)) return null;
+  return parts[0] / parts[1];
+};
+
+export const canvasDimensions = (
+  width: number,
+  aspectRatio: string,
+  firstSourceWidth: number,
+  firstSourceHeight: number,
+  customAspectRatio?: string,
+) => {
+  const ratio = aspectRatio === 'first-source'
+    ? firstSourceWidth > 0 && firstSourceHeight > 0 ? firstSourceWidth / firstSourceHeight : null
+    : parseAspectRatio(aspectRatio === 'custom' ? customAspectRatio ?? '' : aspectRatio);
+  if (!ratio) return null;
+  const safeWidth = Math.max(16, Math.min(4096, Math.round(width || firstSourceWidth || 640)));
+  const safeHeight = Math.max(16, Math.min(4096, Math.round(safeWidth / ratio)));
+  return { width: safeWidth, height: safeHeight, ratio };
 };

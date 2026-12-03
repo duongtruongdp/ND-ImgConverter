@@ -1,17 +1,22 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { GifCanvasSnapshot, GifQueueSegment, GifRenderMode } from '../types/videoGif';
 
 export type GifQueueStatus = 'queued' | 'rendering' | 'completed' | 'failed' | 'cancelled';
 
 export interface GifQueueItem {
   id: string;
   sourceId?: string;
+  renderMode?: GifRenderMode;
+  sourceSegments?: GifQueueSegment[];
+  canvas?: GifCanvasSnapshot;
   sourcePath: string;
   sourceName: string;
   name: string;
   inPoint: number;
   outPoint: number;
   width: number;
+  height?: number;
   fps: number;
   quality: number;
   outputDirectory: string;
