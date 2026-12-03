@@ -48,3 +48,15 @@ test('duplicate resets output state without mutating the source clip', () => {
   assert.equal(queue[1].outputPath, undefined);
   assert.notEqual(queue[0].id, queue[1].id);
 });
+
+test('clear completed preserves pending, failed, cancelled, and output files on survivors', () => {
+  const store = useVideoGifStore.getState();
+  store.add(item({ id: 'done', status: 'completed', outputPath: '/tmp/done.gif', progress: 1 }));
+  store.add(item({ id: 'queued', status: 'queued' }));
+  store.add(item({ id: 'failed', status: 'failed', error: 'failed' }));
+  store.add(item({ id: 'cancelled', status: 'cancelled', error: 'cancelled', outputPath: '/tmp/old.gif' }));
+  store.clearCompleted();
+  const queue = useVideoGifStore.getState().queue;
+  assert.deepEqual(queue.map((entry) => entry.id), ['queued', 'failed', 'cancelled']);
+  assert.equal(queue.at(-1).outputPath, '/tmp/old.gif');
+});

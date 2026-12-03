@@ -8,12 +8,22 @@ mod video;
 mod watermark;
 
 use rayon::prelude::*;
+#[cfg(desktop)]
+use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::path::Path;
+#[cfg(desktop)]
+use std::str::FromStr;
+#[cfg(desktop)]
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
+#[cfg(desktop)]
+use tauri::Manager;
+#[cfg(desktop)]
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::engine::pipeline::{
     estimate_single_file_size, get_image_metadata, process_single_image,
@@ -27,6 +37,139 @@ pub struct AppState {
     pub is_gif_cancelled: Arc<AtomicBool>,
     pub is_engine_update_cancelled: Arc<AtomicBool>,
     pub watcher_state: FolderWatcherState,
+}
+
+#[cfg(desktop)]
+#[derive(Default)]
+struct GlobalHotkeyState {
+    bindings: Mutex<HashMap<String, String>>,
+    actions_by_id: Mutex<HashMap<u32, String>>,
+}
+
+#[cfg(desktop)]
+const GLOBAL_ACTIONS: [&str; 3] = [
+    "global.showApplication",
+    "global.openShortcuts",
+    "global.openReference",
+];
+
+#[cfg(desktop)]
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GlobalShortcutBinding {
+    action: String,
+    binding: String,
+}
+
+#[cfg(desktop)]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GlobalShortcutStatus {
+    action: String,
+    binding: String,
+    registered: bool,
+}
+
+#[cfg(desktop)]
+fn native_global_binding(binding: &str) -> Result<String, String> {
+    let parts: Vec<&str> = binding.split('+').filter(|part| !part.is_empty()).collect();
+    if parts.len() < 2 {
+        return Err("Global shortcuts require at least one modifier.".into());
+    }
+    let key = parts.last().copied().unwrap_or_default();
+    let mut modifiers = Vec::new();
+    for modifier in &parts[..parts.len() - 1] {
+        modifiers.push(match *modifier {
+            "Mod" => "CommandOrControl",
+            "Meta" => "Command",
+            "Ctrl" => "Control",
+            "Alt" => "Alt",
+            "Shift" => "Shift",
+            _ => return Err(format!("Unsupported global modifier: {modifier}")),
+        });
+    }
+    if modifiers.is_empty() {
+        return Err("Global shortcuts require a modifier.".into());
+    }
+    let native = format!("{}+{}", modifiers.join("+"), key);
+    Shortcut::from_str(&native).map_err(|error| format!("Invalid global shortcut: {error}"))?;
+    if matches!(binding, "Alt+F4" | "Meta+Q" | "Ctrl+Alt+Delete" | "Mod+Q") {
+        return Err("This system-reserved shortcut cannot be registered globally.".into());
+    }
+    Ok(native)
+}
+
+#[cfg(desktop)]
+fn validate_global_bindings(bindings: &[GlobalShortcutBinding]) -> Result<Vec<(String, String, Shortcut)>, String> {
+    let mut seen = HashMap::new();
+    let mut validated = Vec::new();
+    for binding in bindings {
+        if !GLOBAL_ACTIONS.contains(&binding.action.as_str()) {
+            return Err(format!("Global action is not allowed: {}", binding.action));
+        }
+        let native = native_global_binding(&binding.binding)?;
+        if let Some(previous) = seen.insert(native.clone(), binding.action.clone()) {
+            return Err(format!("Global shortcut conflicts with {previous}."));
+        }
+        let shortcut = Shortcut::from_str(&native).map_err(|error| format!("Invalid global shortcut: {error}"))?;
+        validated.push((binding.action.clone(), native, shortcut));
+    }
+    Ok(validated)
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn register_global_shortcuts(
+    app: AppHandle,
+    state: State<'_, GlobalHotkeyState>,
+    bindings: Vec<GlobalShortcutBinding>,
+) -> Result<Vec<GlobalShortcutStatus>, String> {
+    let validated = validate_global_bindings(&bindings)?;
+    let previous = state.bindings.lock().map_err(|_| "Global shortcut state is unavailable.".to_string())?.clone();
+    let manager = app.global_shortcut();
+    for binding in previous.values() {
+        let _ = manager.unregister(binding.as_str());
+    }
+    let mut registered: Vec<(String, String, Shortcut)> = Vec::new();
+    for (action, native, shortcut) in &validated {
+        if let Err(error) = manager.register(native.as_str()) {
+            for binding in &registered {
+                let _ = manager.unregister(binding.1.as_str());
+            }
+            for binding in previous.values() {
+                let _ = manager.register(binding.as_str());
+            }
+            return Err(format!("Could not register {action}: {error}"));
+        }
+        registered.push((action.clone(), native.clone(), *shortcut));
+    }
+    let mut next_bindings = HashMap::new();
+    let mut next_actions = HashMap::new();
+    for (action, native, shortcut) in &registered {
+        next_bindings.insert(action.clone(), native.clone());
+        next_actions.insert(shortcut.id(), action.clone());
+    }
+    *state.bindings.lock().map_err(|_| "Global shortcut state is unavailable.".to_string())? = next_bindings;
+    *state.actions_by_id.lock().map_err(|_| "Global shortcut state is unavailable.".to_string())? = next_actions;
+    Ok(registered.into_iter().map(|(action, binding, _)| GlobalShortcutStatus { action, binding, registered: true }).collect())
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn unregister_global_shortcuts(app: AppHandle, state: State<'_, GlobalHotkeyState>) -> Result<(), String> {
+    let bindings = state.bindings.lock().map_err(|_| "Global shortcut state is unavailable.".to_string())?.clone();
+    for binding in bindings.values() {
+        let _ = app.global_shortcut().unregister(binding.as_str());
+    }
+    state.bindings.lock().map_err(|_| "Global shortcut state is unavailable.".to_string())?.clear();
+    state.actions_by_id.lock().map_err(|_| "Global shortcut state is unavailable.".to_string())?.clear();
+    Ok(())
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn global_shortcut_status(state: State<'_, GlobalHotkeyState>) -> Result<Vec<GlobalShortcutStatus>, String> {
+    Ok(state.bindings.lock().map_err(|_| "Global shortcut state is unavailable.".to_string())?.iter().map(|(action, binding)| GlobalShortcutStatus { action: action.clone(), binding: binding.clone(), registered: true }).collect())
 }
 
 #[tauri::command]
@@ -737,10 +880,39 @@ fn run_engine_update_media_probe(app: &AppHandle, engine: &str, phase: &str) -> 
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_opener::init());
+
+    #[cfg(desktop)]
+    {
+        builder = builder
+            .manage(GlobalHotkeyState::default())
+            .plugin(
+                tauri_plugin_global_shortcut::Builder::new()
+                    .with_handler(|app, shortcut, event| {
+                        if event.state() != ShortcutState::Pressed {
+                            return;
+                        }
+                        let action = app
+                            .state::<GlobalHotkeyState>()
+                            .actions_by_id
+                            .lock()
+                            .ok()
+                            .and_then(|actions| actions.get(&shortcut.id()).cloned());
+                        if let Some(action) = action {
+                            let _ = app.emit("nd-global-shortcut", serde_json::json!({
+                                "action": action,
+                                "binding": (*shortcut).into_string(),
+                            }));
+                        }
+                    })
+                    .build(),
+            );
+    }
+
+    builder
         .setup(|app| {
             runtime::initialize(&app.handle());
             let _ = engine_update::cleanup_staging();
@@ -785,8 +957,43 @@ pub fn run() {
             cancel_video_gif_render,
             convert_video,
             convert_videos,
-            grab_video_still
+            grab_video_still,
+            #[cfg(desktop)]
+            register_global_shortcuts,
+            #[cfg(desktop)]
+            unregister_global_shortcuts,
+            #[cfg(desktop)]
+            global_shortcut_status
         ])
         .run(app_context())
         .expect("error while running tauri application");
+}
+
+#[cfg(all(test, desktop))]
+mod global_hotkey_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_unmodified_global_bindings() {
+        assert!(native_global_binding("A").is_err());
+    }
+
+    #[test]
+    fn maps_portable_modifiers_and_rejects_reserved_bindings() {
+        assert_eq!(native_global_binding("Mod+Shift+F12").unwrap(), "CommandOrControl+Shift+F12");
+        assert!(native_global_binding("Mod+Q").is_err());
+    }
+
+    #[test]
+    fn enforces_the_safe_global_action_allowlist_and_duplicate_detection() {
+        let allowed = vec![GlobalShortcutBinding { action: "global.openReference".into(), binding: "Mod+Shift+F12".into() }];
+        assert!(validate_global_bindings(&allowed).is_ok());
+        let unsafe_action = vec![GlobalShortcutBinding { action: "queue.renderAll".into(), binding: "Mod+Shift+F12".into() }];
+        assert!(validate_global_bindings(&unsafe_action).is_err());
+        let duplicate = vec![
+            GlobalShortcutBinding { action: "global.openReference".into(), binding: "Mod+Shift+F12".into() },
+            GlobalShortcutBinding { action: "global.openShortcuts".into(), binding: "Mod+Shift+F12".into() },
+        ];
+        assert!(validate_global_bindings(&duplicate).is_err());
+    }
 }

@@ -30,7 +30,7 @@ import {
   GitBranch,
   MessageCircle,
   Scale,
-  Sun, Moon, Camera, CloudDownload
+  Sun, Moon, Camera, CloudDownload, Keyboard
 } from 'lucide-react';
 import { useFileStore } from './stores/fileStore';
 import { useSettingsStore, DEFAULT_PRESETS } from './stores/settingsStore';
@@ -45,6 +45,10 @@ import { VideoDownloaderTab } from './components/video/VideoDownloaderTab';
 import { RuntimeDiagnostics } from './components/settings/RuntimeDiagnostics';
 import { MediaEngines } from './components/settings/MediaEngines';
 import { EngineUpdateNotice } from './components/settings/EngineUpdateNotice';
+import { KeyboardShortcutsManager } from './components/settings/KeyboardShortcutsManager';
+import { getShortcutLabel } from './shortcuts/shortcutRegistry';
+import { useShortcutHandlers } from './shortcuts/useShortcutHandlers';
+import { useGlobalShortcuts } from './shortcuts/useGlobalShortcuts';
 import { ImageItem, ResizeMode, SUPPORTED_INPUT_EXTENSIONS, ALL_OUTPUT_FORMATS } from './types/conversion';
 import gplEnglish from '../LICENSE?raw';
 import gplVietnamese from '../LICENSE-VI.txt?raw';
@@ -87,6 +91,8 @@ export default function App() {
   const [progress, setProgress] = useState({ completed: 0, total: 0 });
   const [selectedComparisonItem, setSelectedComparisonItem] = useState<ImageItem | null>(null);
   const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [isShortcutReferenceOpen, setIsShortcutReferenceOpen] = useState(false);
   
   const formatMenuRef = useRef<HTMLDivElement>(null);
   const aboutCloseButtonRef = useRef<HTMLButtonElement>(null);
@@ -298,24 +304,25 @@ export default function App() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Shortcut
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const isCmdOrCtrl = e.metaKey || e.ctrlKey;
-      if (isCmdOrCtrl && e.key === 'o' && currentTab === 'converter') {
-        e.preventDefault();
-        handleSelectFiles();
-      } else if (isCmdOrCtrl && e.key === 'Enter' && currentTab === 'converter') {
-        e.preventDefault();
-        handleStartBatch();
-      } else if (isCmdOrCtrl && e.key === 'Backspace' && files.length > 0 && !isConverting && currentTab === 'converter') {
-        e.preventDefault();
-        clearFiles();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleSelectFiles, handleStartBatch, files.length, isConverting, clearFiles, currentTab]);
+  useShortcutHandlers('converter', {
+    'general.openFiles': () => void handleSelectFiles(),
+    'general.startBatch': () => { if (!isConverting && files.length > 0) void handleStartBatch(); },
+    'general.clearBatch': () => { if (!isConverting && files.length > 0) clearFiles(); },
+  }, currentTab === 'converter' && !isAboutOpen && !isShortcutsOpen);
+
+  useShortcutHandlers('app', {
+    'general.openShortcutReference': () => { setIsShortcutsOpen(true); setIsShortcutReferenceOpen(true); },
+  }, !isAboutOpen);
+
+  useGlobalShortcuts((action) => {
+    if (action === 'global.openShortcuts') {
+      setIsShortcutsOpen(true);
+      setIsShortcutReferenceOpen(false);
+    } else if (action === 'global.openReference') {
+      setIsShortcutsOpen(true);
+      setIsShortcutReferenceOpen(true);
+    }
+  });
 
   // Drag & Drop
   useEffect(() => {
@@ -417,6 +424,7 @@ export default function App() {
 
         {/* Right: Presets & Quick Actions */}
         <div className="flex items-center gap-2 z-10">
+          <button type="button" onClick={() => setIsShortcutsOpen(true)} className="h-7 w-7 rounded-lg bg-[#171a21] border border-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition cursor-pointer" title="Keyboard Shortcuts" aria-label="Keyboard Shortcuts"><Keyboard className="w-3.5 h-3.5" /></button>
           <button
             onClick={() => settings.setTheme(settings.theme === 'dark' ? 'light' : 'dark')}
             className="h-7 w-7 rounded-lg bg-[#171a21] border border-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition cursor-pointer"
@@ -482,7 +490,7 @@ export default function App() {
                   <Upload className="w-8 h-8 stroke-[1.75]" />
                 </div>
                 <h2 className="text-sm font-medium text-zinc-200 mb-1">Drop images or camera RAW files here</h2>
-                <p className="text-xs text-zinc-500 mb-4">or click to browse from computer (⌘O)</p>
+                <p className="text-xs text-zinc-500 mb-4">or click to browse from computer ({getShortcutLabel('general.openFiles')})</p>
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] tracking-wider uppercase font-semibold text-zinc-400 bg-[#161920] px-3 py-1.5 rounded-full border border-zinc-800">
                     50+ INPUT FORMATS • 12 OUTPUT FORMATS
@@ -711,7 +719,7 @@ export default function App() {
                   className="h-8 px-4.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-30 disabled:hover:bg-blue-600 text-white font-medium text-xs rounded-xl flex items-center gap-2 shadow-lg shadow-blue-600/25 transition cursor-pointer active:scale-95"
                 >
                   <Play className="w-3 h-3 fill-current" />
-                  <span>Convert (⌘↵)</span>
+                  <span>Convert ({getShortcutLabel('general.startBatch')})</span>
                 </button>
               )}
             </div>
@@ -727,6 +735,8 @@ export default function App() {
       {/* Auto-Update Notification Banner */}
       <UpdateChecker />
       <EngineUpdateNotice />
+
+      <KeyboardShortcutsManager open={isShortcutsOpen} referenceOpen={isShortcutReferenceOpen} onReferenceClose={() => setIsShortcutReferenceOpen(false)} onClose={() => { setIsShortcutsOpen(false); setIsShortcutReferenceOpen(false); }} />
 
       {isAboutOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:items-center sm:p-5" onMouseDown={closeAbout}>

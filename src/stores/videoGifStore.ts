@@ -28,6 +28,7 @@ interface VideoGifState {
   remove: (id: string) => void;
   duplicate: (id: string, name: string) => void;
   clear: () => void;
+  clearCompleted: () => void;
 }
 
 export const useVideoGifStore = create<VideoGifState>()(
@@ -54,6 +55,7 @@ export const useVideoGifStore = create<VideoGifState>()(
         };
       }),
       clear: () => set({ queue: [] }),
+      clearCompleted: () => set((state) => ({ queue: state.queue.filter((item) => item.status !== 'completed') })),
     }),
     {
       name: 'nd-image-converter-video-gif-queue',
