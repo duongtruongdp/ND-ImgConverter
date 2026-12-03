@@ -6,6 +6,7 @@ const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const diagnostics = readFileSync(new URL('../src/components/settings/RuntimeDiagnostics.tsx', import.meta.url), 'utf8');
 const engines = readFileSync(new URL('../src/components/settings/MediaEngines.tsx', import.meta.url), 'utf8');
 const downloader = readFileSync(new URL('../src/components/video/VideoDownloaderTab.tsx', import.meta.url), 'utf8');
+const capability = readFileSync(new URL('../src-tauri/capabilities/default.json', import.meta.url), 'utf8');
 
 test('About is instrumented for immediate first-frame timing and responsive modal bounds', () => {
   assert.match(app, /nd-about-click/);
@@ -26,6 +27,21 @@ test('advanced runtime sections load only after their details element opens', ()
   assert.match(engines, /nd-about-engines-load/);
   assert.match(diagnostics, /requestRef/);
   assert.match(engines, /requestRef/);
+});
+
+test('About resources are offline-capable, keyboard-safe and least-privilege', () => {
+  assert.match(app, /const \[aboutSubview, setAboutSubview\]/);
+  assert.match(app, /License is the authoritative license text|English is the authoritative license text/);
+  assert.match(app, /\.\.\/LICENSE\?raw/);
+  assert.match(app, /\.\.\/LICENSE-VI\.txt\?raw/);
+  assert.match(app, /\.\.\/THIRD-PARTY-NOTICES\.txt\?raw/);
+  assert.match(app, /Source Code/);
+  assert.match(app, /Open Source &amp; Credits/);
+  assert.match(app, /SUPPORT_URL/);
+  assert.match(app, /if \(aboutSubview\) setAboutSubview\(null\)/);
+  assert.match(app, /min-h-0 flex-1 overflow-y-auto/);
+  assert.match(capability, /facebook\.com\/nhatduong\.truongnguyen/);
+  assert.match(capability, /ffmpeg\.org\/download\.html/);
 });
 
 test('downloader keeps sign-in opt-in and exposes the compact multi-source queue', () => {

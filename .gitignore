@@ -16,6 +16,7 @@ dist-ssr
 .tmp/
 tmp/
 benchmark-output/
+Local-Build/
 src-tauri/binaries/.staging/
 *.gif.part
 *.mp4.part

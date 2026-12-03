@@ -24,8 +24,13 @@ import {
   Sliders,
   ChevronDown,
   Layers,
-  Activity
-  ,Sun, Moon, Camera, CloudDownload
+  Activity,
+  ArrowLeft,
+  Boxes,
+  GitBranch,
+  MessageCircle,
+  Scale,
+  Sun, Moon, Camera, CloudDownload
 } from 'lucide-react';
 import { useFileStore } from './stores/fileStore';
 import { useSettingsStore, DEFAULT_PRESETS } from './stores/settingsStore';
@@ -41,8 +46,13 @@ import { RuntimeDiagnostics } from './components/settings/RuntimeDiagnostics';
 import { MediaEngines } from './components/settings/MediaEngines';
 import { EngineUpdateNotice } from './components/settings/EngineUpdateNotice';
 import { ImageItem, ResizeMode, SUPPORTED_INPUT_EXTENSIONS, ALL_OUTPUT_FORMATS } from './types/conversion';
+import gplEnglish from '../LICENSE?raw';
+import gplVietnamese from '../LICENSE-VI.txt?raw';
+import thirdPartyNotices from '../THIRD-PARTY-NOTICES.txt?raw';
 
 const REPOSITORY_URL = 'https://github.com/duongtruongdp/ND-ImgConverter';
+const SUPPORT_URL = 'https://www.facebook.com/nhatduong.truongnguyen';
+type AboutSubview = 'license' | 'credits' | null;
 
 interface ProgressPayload {
   filePath: string;
@@ -68,6 +78,8 @@ export default function App() {
   
   const [currentTab, setCurrentTab] = useState<'converter' | 'automation' | 'video' | 'video-converter' | 'grab-stills' | 'video-downloader'>('converter');
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [aboutSubview, setAboutSubview] = useState<AboutSubview>(null);
+  const [licenseLanguage, setLicenseLanguage] = useState<'en' | 'vi'>('en');
   const [appVersion, setAppVersion] = useState('0.9.2');
   const [aboutError, setAboutError] = useState<string | null>(null);
   const [isConverting, setIsConverting] = useState(false);
@@ -78,6 +90,7 @@ export default function App() {
   
   const formatMenuRef = useRef<HTMLDivElement>(null);
   const aboutCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const aboutSubviewCloseButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
@@ -90,6 +103,7 @@ export default function App() {
   const openAbout = useCallback(() => {
     performance.mark('nd-about-click');
     setIsAboutOpen(true);
+    setAboutSubview(null);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       performance.mark('nd-about-first-frame');
       performance.measure('nd-about-click-to-first-frame', 'nd-about-click', 'nd-about-first-frame');
@@ -103,12 +117,16 @@ export default function App() {
     performance.mark('nd-about-state');
     performance.measure('nd-about-click-to-state', 'nd-about-click', 'nd-about-state');
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsAboutOpen(false);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (aboutSubview) setAboutSubview(null);
+        else setIsAboutOpen(false);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
-    requestAnimationFrame(() => aboutCloseButtonRef.current?.focus());
+    requestAnimationFrame(() => (aboutSubview ? aboutSubviewCloseButtonRef.current : aboutCloseButtonRef.current)?.focus());
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isAboutOpen]);
+  }, [aboutSubview, isAboutOpen]);
 
   const openRepository = async () => {
     try {
@@ -118,6 +136,21 @@ export default function App() {
       console.error('Failed to open repository:', error);
       setAboutError(`Unable to open the repository: ${String(error)}`);
     }
+  };
+
+  const openExternal = async (url: string) => {
+    try {
+      await openUrl(url);
+      setAboutError(null);
+    } catch (error) {
+      console.error('Failed to open external resource:', error);
+      setAboutError(`Unable to open this resource: ${String(error)}`);
+    }
+  };
+
+  const closeAbout = () => {
+    setAboutSubview(null);
+    setIsAboutOpen(false);
   };
 
   // 1. Scan the path and ingest files
@@ -696,18 +729,53 @@ export default function App() {
       <EngineUpdateNotice />
 
       {isAboutOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:items-center sm:p-5" onMouseDown={() => setIsAboutOpen(false)}>
-          <section className="theme-surface-elevated my-auto max-h-[calc(100vh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-2xl border p-4 shadow-2xl sm:max-h-[calc(100vh-2.5rem)] sm:p-5" onMouseDown={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="about-title" aria-describedby="about-description">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center"><Sparkles className="w-5 h-5 text-white" /></div><div><h2 id="about-title" className="theme-text-primary text-sm font-semibold">ND Image Converter</h2><p className="theme-text-secondary text-xs mt-1">Version v{appVersion}</p></div></div>
-              <button ref={aboutCloseButtonRef} type="button" onClick={() => setIsAboutOpen(false)} className="theme-text-muted hover:theme-text-primary p-1" aria-label="Close About dialog">×</button>
-            </div>
-            <div id="about-description" className="theme-text-secondary mt-5 space-y-2 text-xs"><p>Free and open-source media toolkit for creators.</p><p>Developed by Trương Nguyễn Nhật Dương</p><p>GNU GPL v3.0 (GPL-3.0-only) · FFmpeg, FFprobe, yt-dlp, gallery-dl and bgutil-pot notices included.</p></div>
-            <AppUpdatePanel installedVersion={appVersion} />
-            <MediaEngines />
-            <RuntimeDiagnostics />
-            <div className="mt-5 flex flex-wrap gap-2"><button type="button" onClick={() => void openRepository()} className="app-primary-action rounded-lg px-3 py-2 text-xs">Source Code</button><button type="button" onClick={() => void openUrl('https://www.gnu.org/licenses/gpl-3.0.en.html')} className="app-secondary-action rounded-lg px-3 py-2 text-xs theme-text-secondary">License</button><button type="button" onClick={() => void openUrl(`${REPOSITORY_URL}/blob/main/THIRD-PARTY-NOTICES.txt`)} className="app-secondary-action rounded-lg px-3 py-2 text-xs theme-text-secondary">Open Source &amp; Credits</button><button type="button" onClick={() => void openUrl('https://www.facebook.com/nhatduong.truongnguyen')} className="app-secondary-action rounded-lg px-3 py-2 text-xs theme-text-secondary">Support &amp; Feedback</button><button type="button" onClick={() => setIsAboutOpen(false)} className="app-secondary-action rounded-lg px-3 py-2 text-xs theme-text-secondary">Close</button></div>
-            {aboutError && <p className="theme-error mt-3 text-xs break-words">{aboutError}</p>}
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:items-center sm:p-5" onMouseDown={closeAbout}>
+          <section className="theme-surface-elevated my-auto flex max-h-[calc(100vh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border p-4 shadow-2xl sm:max-h-[calc(100vh-2.5rem)] sm:p-5" onMouseDown={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={aboutSubview ? 'about-subview-title' : 'about-title'} aria-describedby={aboutSubview ? undefined : 'about-description'}>
+            {aboutSubview ? (
+              <>
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b pb-3" style={{ borderColor: 'var(--theme-border)' }}>
+                  <div className="flex items-center gap-2"><button ref={aboutSubviewCloseButtonRef} type="button" onClick={() => setAboutSubview(null)} className="theme-surface-control rounded-lg border p-2" aria-label="Back to About"><ArrowLeft className="h-4 w-4" /></button><div><h2 id="about-subview-title" className="theme-text-primary text-base font-semibold">{aboutSubview === 'license' ? 'License' : 'Open Source & Credits'}</h2><p className="theme-text-muted mt-0.5 text-xs">Available offline</p></div></div>
+                  <button type="button" onClick={closeAbout} className="theme-text-muted rounded-lg p-1 hover:theme-text-primary" aria-label="Close dialog">×</button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto py-4 pr-1">
+                  {aboutSubview === 'license' ? (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><p className="theme-text-secondary text-xs">English is the authoritative license text. Vietnamese is a reference translation.</p><div className="flex gap-1" role="tablist" aria-label="License language"><button type="button" role="tab" aria-selected={licenseLanguage === 'en'} onClick={() => setLicenseLanguage('en')} className={`rounded-lg border px-2.5 py-1.5 text-xs ${licenseLanguage === 'en' ? 'bg-blue-600 text-white' : 'theme-surface-control'}`}>EN</button><button type="button" role="tab" aria-selected={licenseLanguage === 'vi'} onClick={() => setLicenseLanguage('vi')} className={`rounded-lg border px-2.5 py-1.5 text-xs ${licenseLanguage === 'vi' ? 'bg-blue-600 text-white' : 'theme-surface-control'}`}>VI</button></div></div>
+                      <pre className="theme-surface-control whitespace-pre-wrap rounded-xl border p-4 font-mono text-[11px] leading-relaxed">{licenseLanguage === 'en' ? gplEnglish : gplVietnamese}</pre>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {[['FFmpeg / FFprobe', 'GPL-enabled FFmpeg build · 9.0.2', 'https://ffmpeg.org/download.html'], ['yt-dlp', 'Unlicense · 2026.08.27.231323', 'https://github.com/yt-dlp/yt-dlp'], ['gallery-dl', 'GPL-2.0-only · 1.32.19', 'https://github.com/mikf/gallery-dl'], ['bgutil-pot', 'GPL-3.0-or-later · 0.8.1', 'https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs']].map(([name, detail, url]) => <div key={name} className="theme-surface-control rounded-xl border p-3"><div className="flex items-start justify-between gap-2"><div><p className="theme-text-primary text-xs font-semibold">{name}</p><p className="theme-text-muted mt-1 text-[11px]">{detail}</p></div><button type="button" onClick={() => void openExternal(url)} className="theme-link rounded-md p-1" aria-label={`Open ${name} source`}><ExternalLink className="h-3.5 w-3.5" /></button></div></div>)}
+                      </div>
+                      <div><p className="theme-text-secondary mb-2 text-xs">Shipped notices and provenance</p><pre className="theme-surface-control whitespace-pre-wrap rounded-xl border p-4 font-mono text-[11px] leading-relaxed">{thirdPartyNotices}</pre></div>
+                    </div>
+                  )}
+                </div>
+                <div className="flex shrink-0 justify-end border-t pt-3" style={{ borderColor: 'var(--theme-border)' }}><button type="button" onClick={() => setAboutSubview(null)} className="app-primary-action rounded-lg px-4 py-2 text-xs">Back to About</button></div>
+              </>
+            ) : (
+              <>
+                <div className="flex shrink-0 items-start justify-between gap-4">
+                  <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500"><Sparkles className="h-5 w-5 text-white" /></div><div><h2 id="about-title" className="theme-text-primary text-base font-semibold">ND Image Converter</h2><p className="theme-text-secondary mt-1 text-xs">Version v{appVersion}</p></div></div>
+                  <button ref={aboutCloseButtonRef} type="button" onClick={closeAbout} className="theme-text-muted rounded-lg p-1 hover:theme-text-primary" aria-label="Close About dialog">×</button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+                  <div id="about-description" className="theme-text-secondary mt-5 space-y-2 text-xs"><p>Free and open-source media toolkit for creators.</p><p>Developed by Trương Nguyễn Nhật Dương</p><p>Licensed under GNU GPL v3.0</p></div>
+                  <AppUpdatePanel installedVersion={appVersion} />
+                  <MediaEngines />
+                  <RuntimeDiagnostics />
+                  <section className="mt-5 border-t pt-4" style={{ borderColor: 'var(--theme-border)' }} aria-labelledby="about-resources-title"><h3 id="about-resources-title" className="theme-text-secondary mb-3 text-sm font-medium">Resources</h3><div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <button type="button" onClick={() => void openRepository()} className="theme-surface-control flex h-12 items-center justify-between rounded-xl border px-3 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-2"><GitBranch className="h-4 w-4 theme-text-muted" /><span>Source Code</span></span><ExternalLink className="h-4 w-4 theme-text-muted" /></button>
+                    <button type="button" onClick={() => { setLicenseLanguage('en'); setAboutSubview('license'); }} className="theme-surface-control flex h-12 items-center justify-between rounded-xl border px-3 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-2"><Scale className="h-4 w-4 theme-text-muted" /><span>License</span></span><ArrowRight className="h-4 w-4 theme-text-muted" /></button>
+                    <button type="button" onClick={() => setAboutSubview('credits')} className="theme-surface-control flex h-12 items-center justify-between rounded-xl border px-3 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-2"><Boxes className="h-4 w-4 theme-text-muted" /><span>Open Source &amp; Credits</span></span><ArrowRight className="h-4 w-4 theme-text-muted" /></button>
+                    <button type="button" onClick={() => void openExternal(SUPPORT_URL)} className="theme-surface-control flex h-12 items-center justify-between rounded-xl border px-3 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-2"><MessageCircle className="h-4 w-4 theme-text-muted" /><span>Support &amp; Feedback</span></span><ExternalLink className="h-4 w-4 theme-text-muted" /></button>
+                  </div></section>
+                  {aboutError && <p className="theme-error mt-3 break-words text-xs">{aboutError}</p>}
+                </div>
+                <div className="flex shrink-0 justify-end border-t pt-3" style={{ borderColor: 'var(--theme-border)' }}><button type="button" onClick={closeAbout} className="app-primary-action rounded-lg px-4 py-2 text-xs">Close</button></div>
+              </>
+            )}
           </section>
         </div>
       )}

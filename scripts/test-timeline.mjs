@@ -49,6 +49,13 @@ test('pointer mapping uses the visible range, not the full source duration', () 
   assert.equal(timeFromPointer(50, { left: 0, width: 100 }, { start: 10, end: 20 }, 900), 15);
 });
 
+test('the same percentage is used for ruler, playhead, selection and markers', () => {
+  const range = { start: 0, end: 5 };
+  const position = percentForTime(2.25, range);
+  assert.equal(position, 45);
+  assert.equal(timeFromPointer(45, { left: 0, width: 100 }, range, 5), 2.25);
+});
+
 test('frame snapping and selection validation are deterministic', () => {
   assert.equal(snapToFrame(0.34, 30, 900), 1 / 3);
   assert.equal(isValidSelection(10, 13, 900), true);
