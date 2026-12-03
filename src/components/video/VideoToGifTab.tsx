@@ -27,9 +27,12 @@ import {
   SkipForward,
   SlidersHorizontal,
   Square,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useVideoGifStore, type GifQueueItem, type GifQueueStatus } from '../../stores/videoGifStore';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { getRenderQueueCopy } from './renderQueueCopy';
 import {
   clampTime,
   fitTimeline,
@@ -158,6 +161,7 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   const updateQueueItem = useVideoGifStore((state) => state.update);
   const removeQueueItem = useVideoGifStore((state) => state.remove);
   const duplicateQueueItem = useVideoGifStore((state) => state.duplicate);
+  const clearQueue = useVideoGifStore((state) => state.clear);
   const [video, setVideo] = useState<VideoInfo | null>(null);
   const [inPoint, setInPoint] = useState(0);
   const [outPoint, setOutPoint] = useState(0);
@@ -180,6 +184,7 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   const [error, setError] = useState<string | null>(null);
   const [renameId, setRenameId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [clearQueueOpen, setClearQueueOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   const cancelRequested = useRef(false);
@@ -341,6 +346,17 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   const renderAll = () => void renderItems(queue.filter((item) => item.status !== 'completed'));
   const retryFailed = () => void renderItems(queue.filter((item) => item.status === 'failed'));
   const cancelRendering = async () => { cancelRequested.current = true; try { await invoke('cancel_video_gif_render'); } catch { /* The loop still stops between items. */ } };
+  const requestClearQueue = () => { if (busy || renderingAll || statusCounts.rendering > 0 || queue.length === 0) return; setClearQueueOpen(true); };
+  const confirmClearQueue = () => {
+    setClearQueueOpen(false);
+    if (busy || renderingAll || statusCounts.rendering > 0 || queue.length === 0) return;
+    clearQueue();
+    setSelectedQueueId(null);
+    setRenameId(null);
+    setRenderSummary(null);
+    setMessage('');
+    setError(null);
+  };
   const startRename = (item: GifQueueItem) => { setRenameId(item.id); setRenameValue(item.name); };
   const commitRename = () => { if (!renameId) return; const next = renameValue.trim(); if (next) updateQueueItem(renameId, { name: next.endsWith('.gif') ? next : `${next}.gif`, status: 'queued', outputPath: undefined, error: undefined }); setRenameId(null); };
   const openOutput = async (item: GifQueueItem) => { if (!item.outputPath) { setError('This GIF has no completed output yet.'); return; } try { await openPath(item.outputPath); setError(null); } catch (openError) { setError(`Could not open ${item.name}: ${String(openError)}`); } };
@@ -359,6 +375,7 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
   const renderElapsed = renderSession.startedAt ? Math.max(0, renderTick - renderSession.startedAt) : 0;
   const currentRender = renderSession.currentId ? queue.find((item) => item.id === renderSession.currentId) : null;
   const PlaybackIcon = playing ? Pause : Play;
+  const queueCopy = getRenderQueueCopy();
 
   return <main className="video-gif-workspace flex-1 overflow-y-auto p-4 md:p-6">
     <div className="mx-auto w-full max-w-6xl space-y-4">
@@ -388,7 +405,7 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
       </>}
 
       <section className="video-gif-panel rounded-2xl border p-4 md:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-sm font-semibold text-zinc-100">Render Queue</h3><p className="mt-0.5 text-xs text-zinc-400">{statusCounts.completed} done · {pendingItems} pending{statusCounts.failed ? ` · ${statusCounts.failed} failed` : ''}{statusCounts.rendering ? ` · ${statusCounts.rendering} rendering` : ''}</p></div><div className="flex flex-wrap items-center gap-2">{statusCounts.failed > 0 && <button type="button" onClick={retryFailed} disabled={busy} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs disabled:opacity-40"><RefreshCw className="mr-1 inline h-3.5 w-3.5" /> Retry failed</button>}{queue.length === 0 ? <span className="text-xs theme-text-muted">No clips yet</span> : renderableItems > 0 ? <button type="button" onClick={renderAll} disabled={busy} className="h-8 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold disabled:opacity-40">Render {renderableItems}</button> : <span className="flex items-center gap-1 text-xs text-emerald-400"><CheckCircle2 className="h-4 w-4" /> All done</span>}{renderingAll && <button type="button" onClick={cancelRendering} className="h-8 rounded-lg border border-red-500/30 px-2.5 text-xs text-red-300"><Square className="mr-1 inline h-3.5 w-3.5 fill-current" /> Cancel</button>}</div></div>
+        <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-sm font-semibold text-zinc-100">Render Queue</h3><p className="mt-0.5 text-xs text-zinc-400">{statusCounts.completed} done · {pendingItems} pending{statusCounts.failed ? ` · ${statusCounts.failed} failed` : ''}{statusCounts.rendering ? ` · ${statusCounts.rendering} rendering` : ''}</p></div><div className="flex flex-wrap items-center gap-2">{statusCounts.failed > 0 && <button type="button" onClick={retryFailed} disabled={busy} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs disabled:opacity-40"><RefreshCw className="mr-1 inline h-3.5 w-3.5" /> Retry failed</button>}<button type="button" onClick={requestClearQueue} disabled={busy || renderingAll || statusCounts.rendering > 0 || queue.length === 0} className="theme-surface-control h-8 rounded-lg border px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="mr-1 inline h-3.5 w-3.5" /> {queueCopy.clearAll}</button>{queue.length === 0 ? <span className="text-xs theme-text-muted">No clips yet</span> : renderableItems > 0 ? <button type="button" onClick={renderAll} disabled={busy} className="h-8 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold disabled:opacity-40">Render {renderableItems}</button> : <span className="flex items-center gap-1 text-xs text-emerald-400"><CheckCircle2 className="h-4 w-4" /> All done</span>}{renderingAll && <button type="button" onClick={cancelRendering} className="h-8 rounded-lg border border-red-500/30 px-2.5 text-xs text-red-300"><Square className="mr-1 inline h-3.5 w-3.5 fill-current" /> Cancel</button>}</div></div>
         {queue.length === 0 ? <div className="video-gif-empty mt-3 rounded-lg border border-dashed px-3 py-2.5 text-xs theme-text-muted"><span className="font-medium theme-text-primary">No clips yet.</span> Pick a range, then add your first GIF.</div> : <div className="mt-3 space-y-2">{queue.map((item) => <div key={item.id} className={`video-gif-queue-row rounded-xl border p-3 transition ${selectedQueueId === item.id ? 'border-blue-500/50 bg-blue-500/5' : ''}`}><div className="flex flex-wrap items-center gap-3"><div className="video-gif-queue-thumb flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg"><Film className="h-5 w-5" /></div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="truncate text-sm font-medium text-zinc-100">{renameId === item.id ? <input autoFocus value={renameValue} onChange={(event) => setRenameValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') commitRename(); if (event.key === 'Escape') setRenameId(null); }} onBlur={commitRename} className="theme-surface-control rounded-lg border px-2 py-1 text-sm" /> : item.name}</span><span className={`flex items-center gap-1 text-xs ${statusClass[item.status]}`}>{item.status === 'rendering' && <Loader2 className="h-3 w-3 animate-spin" />}{item.status === 'completed' && <CheckCircle2 className="h-3 w-3" />}{statusLabel[item.status]}</span></div><div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px] text-zinc-500"><span>{formatTime(item.inPoint, true)} → {formatTime(item.outPoint, true)}</span><span>{formatTime(item.outPoint - item.inPoint, true)}</span><span>{item.width}px</span><span>{item.fps} FPS</span><span>Q{item.quality}</span></div>{item.status === 'rendering' && <div className="mt-2 flex items-center gap-2"><div className="video-gif-progress-track h-1.5 flex-1 overflow-hidden rounded-full"><div className="h-full rounded-full bg-blue-400 transition-all" style={{ width: `${Math.max(3, Math.round((item.progress ?? renderProgress) * 100))}%` }} /></div><span className="text-[10px] text-blue-300">{Math.round((item.progress ?? renderProgress) * 100)}% · {formatTime(renderElapsed / 1000, true)}</span></div>}{item.error && <div className="mt-1 break-words text-[10px] text-red-400">{item.error}</div>}{item.outputPath && item.status === 'completed' && <div className="mt-1 truncate text-[10px] text-emerald-400">Saved: {item.outputPath}</div>}</div><div className="flex shrink-0 items-center gap-1"><button type="button" aria-label="Select and edit clip" title="Edit clip" onClick={() => void applyQueueItem(item)} className="theme-surface-control rounded-lg border p-2"><Eye className="h-3.5 w-3.5" /></button>{item.status === 'completed' && <><button type="button" aria-label="Open GIF" title="Open GIF" onClick={() => void openOutput(item)} className="theme-surface-control flex items-center gap-1 rounded-lg border px-2 py-2 text-xs"><Play className="h-3.5 w-3.5" /> Open GIF</button><button type="button" aria-label="Show GIF in Finder or Explorer" title="Show in Finder / Explorer" onClick={() => void revealOutput(item)} className="theme-surface-control rounded-lg border p-2"><Search className="h-3.5 w-3.5" /></button></>}<details className="relative"><summary aria-label="More actions" title="More actions" className="theme-surface-control flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-lg border"><MoreHorizontal className="h-4 w-4" /></summary><div className="theme-surface-elevated absolute right-0 top-10 z-30 min-w-36 rounded-xl border p-1 shadow-xl"><button type="button" onClick={() => startRename(item)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs video-gif-menu-item"><Save className="h-3.5 w-3.5" /> Rename</button><button type="button" onClick={() => duplicateQueueItem(item.id, `${item.name.replace(/\.gif$/i, '')}-copy.gif`)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs video-gif-menu-item"><Copy className="h-3.5 w-3.5" /> Duplicate</button><button type="button" disabled={busy} onClick={() => void renderItems([item])} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs video-gif-menu-item disabled:opacity-40"><Download className="h-3.5 w-3.5" /> Render this clip</button><button type="button" disabled={busy} onClick={() => { removeQueueItem(item.id); if (selectedQueueId === item.id) setSelectedQueueId(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs video-gif-menu-item video-gif-menu-danger disabled:opacity-40"><X className="h-3.5 w-3.5" /> Remove</button></div></details></div></div></div>)}</div>}
         {renderSession.currentId && currentRender && <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 text-xs"><Loader2 className="h-4 w-4 animate-spin text-blue-300" /><span className="text-blue-200">Rendering {currentRender.name}</span><span className="text-zinc-400">{renderSession.completed}/{renderSession.total} processed · {formatTime(renderElapsed / 1000, true)} elapsed</span></div>}
         {renderSummary && <div className="mt-4 flex flex-wrap items-center gap-3 video-gif-queue-row rounded-xl border p-3 text-xs"><Check className="h-4 w-4 text-emerald-400" /><span>{renderSummary.successful} successful · {renderSummary.failed} failed · {renderSummary.cancelled} cancelled</span>{renderSummary.folders.length === 1 && <button type="button" onClick={() => void openSummaryFolder()} className="theme-surface-control rounded-lg border px-2 py-1.5 text-xs"><FolderOpen className="mr-1 inline h-3.5 w-3.5" /> Open Output Folder</button>}{renderSummary.folders.length > 1 && <span className="text-zinc-500">Outputs span multiple folders.</span>}</div>}
@@ -397,5 +414,6 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
       {(message || error) && <div className={`flex items-start gap-2 px-1 text-xs ${error ? 'text-red-400' : 'text-emerald-400'}`}>{error ? <AlertTriangle className="mt-0.5 h-3.5 w-3.5" /> : <Check className="mt-0.5 h-3.5 w-3.5" />}<span>{error || message}</span></div>}
       <p className="px-1 text-[10px] text-zinc-600">1 / 2 zoom · Shift+1 fit · I/O set In/Out · Space play · Enter add</p>
     </div>
+    <ConfirmDialog open={clearQueueOpen} title={queueCopy.confirmTitle} message={queueCopy.confirmMessage(queue.length)} cancelLabel={queueCopy.cancel} confirmLabel={queueCopy.clearAll} onCancel={() => setClearQueueOpen(false)} onConfirm={confirmClearQueue} />
   </main>;
 };
