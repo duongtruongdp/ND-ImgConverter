@@ -246,12 +246,14 @@ jobs:
           $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
           $ns.AddNamespace('a', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
           $ns.AddNamespace('uap', 'http://schemas.microsoft.com/appx/manifest/uap/windows10')
+          $ns.AddNamespace('rescap', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities')
           foreach ($xpath in @(
             '/a:Package/a:Identity',
             '/a:Package/a:Properties/a:DisplayName',
             '/a:Package/a:Properties/a:Logo',
             '/a:Package/a:Resources/a:Resource',
             '/a:Package/a:Dependencies/a:TargetDeviceFamily',
+            '/a:Package/a:Capabilities/rescap:Capability[@Name="runFullTrust"]',
             '/a:Package/a:Applications/a:Application',
             '/a:Package/a:Applications/a:Application/uap:VisualElements'
           )) {
@@ -262,6 +264,13 @@ jobs:
             if (-not $visualElements.HasAttribute($attribute)) { throw "Required MSIX visual-elements attribute is missing: $attribute" }
           }
           if ($visualElements.GetAttribute('BackgroundColor') -ne 'transparent') { throw 'MSIX BackgroundColor must remain transparent.' }
+          $package = $xml.DocumentElement
+          $capabilities = $xml.SelectSingleNode('/a:Package/a:Capabilities', $ns)
+          $applications = $xml.SelectSingleNode('/a:Package/a:Applications', $ns)
+          if ($null -eq $capabilities.SelectSingleNode('following-sibling::a:Applications', $ns)) { throw 'MSIX Capabilities must precede Applications.' }
+          if ($package.GetAttribute('IgnorableNamespaces') -notmatch '(^|\s)rescap(\s|$)') { throw 'MSIX IgnorableNamespaces must include rescap.' }
+          $application = $xml.SelectSingleNode('/a:Package/a:Applications/a:Application', $ns)
+          if ($application.GetAttribute('EntryPoint') -ne 'Windows.FullTrustApplication') { throw 'MSIX application must use Windows.FullTrustApplication.' }
           $assets = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\icons'
           foreach ($asset in @('StoreLogo.png', 'Square44x44Logo.png', 'Square150x150Logo.png')) {
             $path = Join-Path $assets $asset

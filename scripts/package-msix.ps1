@@ -86,6 +86,16 @@ $manifestXml.Load($manifestPath)
 $manifestNs = New-Object System.Xml.XmlNamespaceManager($manifestXml.NameTable)
 $manifestNs.AddNamespace('a', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
 $manifestNs.AddNamespace('uap', 'http://schemas.microsoft.com/appx/manifest/uap/windows10')
+$manifestNs.AddNamespace('rescap', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities')
+$package = $manifestXml.DocumentElement
+$capabilities = $manifestXml.SelectSingleNode('/a:Package/a:Capabilities', $manifestNs)
+$applications = $manifestXml.SelectSingleNode('/a:Package/a:Applications', $manifestNs)
+if ($null -eq $capabilities -or $null -eq $applications) { throw 'Rendered MSIX manifest is missing Capabilities or Applications.' }
+if ($null -eq $capabilities.SelectSingleNode('following-sibling::a:Applications', $manifestNs)) { throw 'Rendered MSIX Capabilities must precede Applications.' }
+if ($package.GetAttribute('IgnorableNamespaces') -notmatch '(^|\s)rescap(\s|$)') { throw 'Rendered MSIX IgnorableNamespaces must include rescap.' }
+if ($null -eq $manifestXml.SelectSingleNode('/a:Package/a:Capabilities/rescap:Capability[@Name="runFullTrust"]', $manifestNs)) { throw 'Rendered MSIX manifest is missing rescap:Capability runFullTrust.' }
+$application = $manifestXml.SelectSingleNode('/a:Package/a:Applications/a:Application', $manifestNs)
+if ($null -eq $application -or $application.GetAttribute('EntryPoint') -ne 'Windows.FullTrustApplication') { throw 'Rendered MSIX application must use Windows.FullTrustApplication.' }
 $visualElements = $manifestXml.SelectSingleNode('/a:Package/a:Applications/a:Application/uap:VisualElements', $manifestNs)
 if ($null -eq $visualElements) { throw 'Rendered MSIX manifest is missing uap:VisualElements.' }
 foreach ($attribute in @('DisplayName', 'Description', 'BackgroundColor', 'Square44x44Logo', 'Square150x150Logo')) {
