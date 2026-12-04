@@ -236,6 +236,9 @@ jobs:
           if (-not (Test-Path -LiteralPath $makeAppx.FullName -PathType Leaf)) { throw "MakeAppx.exe is not executable: $($makeAppx.FullName)" }
           "ND_MAKEAPPX_PATH=$($makeAppx.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Output "Using Windows SDK MakeAppx: $($makeAppx.FullName) [$($makeAppx.VersionInfo.FileVersion)]"
+      - name: Smoke test MakeAppx toolchain
+        shell: pwsh
+        run: ./scripts/package-msix.ps1 -MakeAppxPath "$env:ND_MAKEAPPX_PATH" -SmokeTest
       - run: npm ci
       - run: node scripts/prepare-release-runtime.mjs
         env: { ND_RUNTIME_TARGET: x86_64-pc-windows-msvc }

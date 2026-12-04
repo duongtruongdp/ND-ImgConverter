@@ -1,11 +1,12 @@
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)][string]$Executable,
-  [Parameter(Mandatory = $true)][string]$PackageVersion,
-  [Parameter(Mandatory = $true)][string]$MinimumWindowsVersion,
-  [Parameter(Mandatory = $true)][string]$Output,
+  [string]$Executable,
+  [string]$PackageVersion,
+  [string]$MinimumWindowsVersion,
+  [string]$Output,
   [string]$MakeAppxPath,
-  [string]$Staging = "$env:RUNNER_TEMP\nd-mediaflow-msix"
+  [string]$Staging = "$env:RUNNER_TEMP\nd-mediaflow-msix",
+  [switch]$SmokeTest
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,13 +14,61 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $dist = Join-Path $repo 'dist'
 $runtime = Join-Path $repo 'src-tauri\binaries'
 $template = Join-Path $repo 'packaging\windows\msix\AppxManifest.xml.in'
-$makeAppx = if ($MakeAppxPath) {
-  if (-not (Test-Path -LiteralPath $MakeAppxPath -PathType Leaf)) { throw "Resolved MakeAppx.exe was not found: $MakeAppxPath" }
-  Get-Item -LiteralPath $MakeAppxPath
-} else {
-  Get-Command MakeAppx.exe -ErrorAction SilentlyContinue
+function Resolve-MakeAppxExecutable {
+  param([string]$CandidatePath)
+  $path = if ($CandidatePath) {
+    if (-not (Test-Path -LiteralPath $CandidatePath -PathType Leaf)) { throw "Resolved MakeAppx.exe was not found: $CandidatePath" }
+    (Get-Item -LiteralPath $CandidatePath).FullName
+  } else {
+    $command = Get-Command MakeAppx.exe -ErrorAction SilentlyContinue
+    if ($command) { $command.Source } else { $null }
+  }
+  if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { throw 'MakeAppx.exe is required on the Windows packaging runner.' }
+  (Get-Item -LiteralPath $path).FullName
 }
-if (-not $makeAppx) { throw 'MakeAppx.exe is required on the Windows packaging runner.' }
+
+$makeAppxExecutable = Resolve-MakeAppxExecutable $MakeAppxPath
+
+function Invoke-MakeAppx {
+  param([string[]]$Arguments)
+  & $script:makeAppxExecutable @Arguments
+  if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed with exit code $LASTEXITCODE." }
+}
+
+if ($SmokeTest) {
+  $smokeRoot = Join-Path $env:RUNNER_TEMP 'nd-mediaflow-makeappx-smoke'
+  $smokeOutput = Join-Path $env:RUNNER_TEMP 'ND-MediaFlow-MakeAppx-Smoke.msix'
+  if (Test-Path -LiteralPath $smokeRoot) { Remove-Item -Recurse -Force $smokeRoot }
+  if (Test-Path -LiteralPath $smokeOutput) { Remove-Item -Force $smokeOutput }
+  New-Item -ItemType Directory -Force $smokeRoot | Out-Null
+  Set-Content -LiteralPath (Join-Path $smokeRoot 'smoke.exe') -Value 'ND MediaFlow MakeAppx smoke test' -Encoding ascii
+  @'
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
+  <Identity Name="NDMediaFlow.MakeAppxSmoke" Publisher="CN=NDMediaFlow" Version="0.0.0.1" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>ND MediaFlow MakeAppx Smoke</DisplayName>
+    <PublisherDisplayName>ND MediaFlow</PublisherDisplayName>
+    <Description>MakeAppx toolchain smoke test</Description>
+  </Properties>
+  <Resources><Resource Language="en-US" /></Resources>
+  <Applications>
+    <Application Id="Smoke" Executable="smoke.exe" EntryPoint="Windows.FullTrustApplication" />
+  </Applications>
+</Package>
+'@ | Set-Content -LiteralPath (Join-Path $smokeRoot 'AppxManifest.xml') -Encoding utf8
+  Invoke-MakeAppx @('pack', '/d', $smokeRoot, '/p', $smokeOutput, '/o')
+  if (-not (Test-Path -LiteralPath $smokeOutput -PathType Leaf)) { throw 'MakeAppx smoke package was not produced.' }
+  Remove-Item -Recurse -Force $smokeRoot
+  Remove-Item -Force $smokeOutput
+  Write-Output "MakeAppx smoke test passed using $makeAppxExecutable"
+  exit 0
+}
+
+if (-not $Executable -or -not $PackageVersion -or -not $MinimumWindowsVersion -or -not $Output) {
+  throw 'Executable, PackageVersion, MinimumWindowsVersion and Output are required unless SmokeTest is specified.'
+}
+
 if (-not (Test-Path $Executable)) { throw "Store executable not found: $Executable" }
 if (-not (Test-Path $dist)) { throw 'Frontend dist directory is missing.' }
 if (-not (Test-Path $runtime)) { throw 'Bundled runtime directory is missing.' }
@@ -72,6 +121,5 @@ foreach ($needle in $forbidden) {
 }
 
 New-Item -ItemType Directory -Force (Split-Path $Output) | Out-Null
-& $makeAppx.Source pack /d $Staging /p $Output /o
-if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed with exit code $LASTEXITCODE" }
+Invoke-MakeAppx @('pack', '/d', $Staging, '/p', $Output, '/o')
 Write-Output "Created unsigned MSIX: $Output"
