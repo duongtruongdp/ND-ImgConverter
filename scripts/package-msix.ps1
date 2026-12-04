@@ -5,8 +5,7 @@ param(
   [string]$MinimumWindowsVersion,
   [string]$Output,
   [string]$MakeAppxPath,
-  [string]$Staging = "$env:RUNNER_TEMP\nd-mediaflow-msix",
-  [switch]$SmokeTest
+  [string]$Staging = "$env:RUNNER_TEMP\nd-mediaflow-msix"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,40 +34,8 @@ function Invoke-MakeAppx {
   if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed with exit code $LASTEXITCODE." }
 }
 
-if ($SmokeTest) {
-  $smokeRoot = Join-Path $env:RUNNER_TEMP 'nd-mediaflow-makeappx-smoke'
-  $smokeOutput = Join-Path $env:RUNNER_TEMP 'ND-MediaFlow-MakeAppx-Smoke.msix'
-  if (Test-Path -LiteralPath $smokeRoot) { Remove-Item -Recurse -Force $smokeRoot }
-  if (Test-Path -LiteralPath $smokeOutput) { Remove-Item -Force $smokeOutput }
-  New-Item -ItemType Directory -Force $smokeRoot | Out-Null
-  Set-Content -LiteralPath (Join-Path $smokeRoot 'smoke.exe') -Value 'ND MediaFlow MakeAppx smoke test' -Encoding ascii
-  Copy-Item (Join-Path $repo 'src-tauri\icons\StoreLogo.png') (Join-Path $smokeRoot 'StoreLogo.png')
-  @'
-<?xml version="1.0" encoding="utf-8"?>
-<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
-  <Identity Name="NDMediaFlow.MakeAppxSmoke" Publisher="CN=NDMediaFlow" Version="0.0.0.1" ProcessorArchitecture="x64" />
-  <Properties>
-    <DisplayName>ND MediaFlow MakeAppx Smoke</DisplayName>
-    <PublisherDisplayName>ND MediaFlow</PublisherDisplayName>
-    <Description>MakeAppx toolchain smoke test</Description>
-    <Logo>StoreLogo.png</Logo>
-  </Properties>
-  <Resources><Resource Language="en-US" /></Resources>
-  <Applications>
-    <Application Id="Smoke" Executable="smoke.exe" EntryPoint="Windows.FullTrustApplication" />
-  </Applications>
-</Package>
-'@ | Set-Content -LiteralPath (Join-Path $smokeRoot 'AppxManifest.xml') -Encoding utf8
-  Invoke-MakeAppx @('pack', '/d', $smokeRoot, '/p', $smokeOutput, '/o')
-  if (-not (Test-Path -LiteralPath $smokeOutput -PathType Leaf)) { throw 'MakeAppx smoke package was not produced.' }
-  Remove-Item -Recurse -Force $smokeRoot
-  Remove-Item -Force $smokeOutput
-  Write-Output "MakeAppx smoke test passed using $makeAppxExecutable"
-  exit 0
-}
-
 if (-not $Executable -or -not $PackageVersion -or -not $MinimumWindowsVersion -or -not $Output) {
-  throw 'Executable, PackageVersion, MinimumWindowsVersion and Output are required unless SmokeTest is specified.'
+  throw 'Executable, PackageVersion, MinimumWindowsVersion and Output are required.'
 }
 
 if (-not (Test-Path $Executable)) { throw "Store executable not found: $Executable" }
