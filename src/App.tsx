@@ -28,7 +28,7 @@ import {
   GitBranch,
   MessageCircle,
   Scale,
-  Sun, Moon, Camera, CloudDownload, Keyboard
+  Sun, Moon, Camera, CloudDownload, Keyboard, CircleHelp, Power, Cpu, RefreshCw, Info
 } from 'lucide-react';
 import { useFileStore } from './stores/fileStore';
 import { useSettingsStore, DEFAULT_PRESETS } from './stores/settingsStore';
@@ -135,9 +135,12 @@ export default function App() {
   const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isShortcutReferenceOpen, setIsShortcutReferenceOpen] = useState(false);
+  const [isAppMenuOpen, setIsAppMenuOpen] = useState(false);
   const localizedAbout = aboutCopy(settings.language);
   
   const formatMenuRef = useRef<HTMLDivElement>(null);
+  const appMenuRef = useRef<HTMLDivElement>(null);
+  const appMenuButtonRef = useRef<HTMLButtonElement>(null);
   const aboutCloseButtonRef = useRef<HTMLButtonElement>(null);
   const aboutSubviewCloseButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -185,6 +188,44 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [aboutSubview, isAboutOpen]);
 
+  useEffect(() => {
+    if (!isAppMenuOpen) return;
+    const menu = appMenuRef.current;
+    const focusableItems = () => Array.from(menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
+    requestAnimationFrame(() => focusableItems()[0]?.focus());
+
+    const handleOutsidePointer = (event: PointerEvent) => {
+      if (!menu?.contains(event.target as Node) && event.target !== appMenuButtonRef.current) {
+        setIsAppMenuOpen(false);
+        appMenuButtonRef.current?.focus();
+      }
+    };
+    const handleMenuKeyDown = (event: KeyboardEvent) => {
+      const items = focusableItems();
+      const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setIsAppMenuOpen(false);
+        appMenuButtonRef.current?.focus();
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!items.length) return;
+        const direction = event.key === 'ArrowDown' ? 1 : -1;
+        items[(currentIndex + direction + items.length) % items.length]?.focus();
+      } else if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        (event.key === 'Home' ? items[0] : items[items.length - 1])?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointer);
+    document.addEventListener('keydown', handleMenuKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointer);
+      document.removeEventListener('keydown', handleMenuKeyDown);
+    };
+  }, [isAppMenuOpen]);
+
   const openRepository = async () => {
     try {
       await openUrl(REPOSITORY_URL);
@@ -209,6 +250,16 @@ export default function App() {
     setAboutSubview(null);
     setIsAboutOpen(false);
   };
+
+  const openAboutSection = useCallback((sectionId: string) => {
+    setIsAppMenuOpen(false);
+    openAbout();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }));
+  }, [openAbout]);
+
+  const closeAppMenu = () => setIsAppMenuOpen(false);
 
   // 1. Scan the path and ingest files
   const processIncomingFiles = useCallback(async (rawPaths: string[]) => {
@@ -429,12 +480,61 @@ export default function App() {
         onMouseDown={handleStartDragging}
         className="relative h-12 pl-20 pr-5 border-b border-zinc-800/60 flex items-center justify-between bg-[#101216]/80 backdrop-blur-xl z-30 shrink-0 select-none cursor-default"
       >
-        {/* Left: Branding */}
-        <button type="button" onClick={openAbout} onMouseDown={(event) => event.stopPropagation()} className="flex items-center gap-2 z-10 cursor-pointer text-left">
-          <img src={appIcon} alt="" className="h-5 w-5 rounded-md" />
-          <span className="text-xs font-semibold tracking-wide text-zinc-100">ND Image Converter</span>
-          <span className="text-[10px] text-zinc-500 font-mono ml-1">v{appVersion}</span>
-        </button>
+        {/* Left: Application Menu */}
+        <div ref={appMenuRef} className="relative z-40">
+          <button
+            ref={appMenuButtonRef}
+            type="button"
+            onClick={() => setIsAppMenuOpen((open) => !open)}
+            onMouseDown={(event) => event.stopPropagation()}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-left transition hover:bg-zinc-800/80 focus:outline-none focus:ring-2 focus:ring-blue-500/80 active:bg-zinc-700/80"
+            aria-label={t('appMenu.label')}
+            aria-haspopup="menu"
+            aria-expanded={isAppMenuOpen}
+            title={t('appMenu.label')}
+          >
+            <img src={appIcon} alt="" className="h-6 w-6 rounded-md" />
+          </button>
+
+          {isAppMenuOpen && (
+            <div
+              role="menu"
+              aria-label={t('appMenu.label')}
+              onMouseDown={(event) => event.stopPropagation()}
+              className="theme-surface-elevated absolute left-0 top-10 w-64 overflow-hidden rounded-xl border p-1.5 shadow-2xl"
+            >
+              <div className="flex items-center gap-3 border-b px-3 py-2.5" style={{ borderColor: 'var(--theme-border)' }}>
+                <img src={appIcon} alt="" className="h-8 w-8 rounded-lg" />
+                <div className="min-w-0">
+                  <p className="theme-text-primary truncate text-sm font-semibold">ND MediaFlow</p>
+                  <p className="theme-text-muted text-[11px] font-mono">v{appVersion}</p>
+                </div>
+              </div>
+              <div className="py-1">
+                <button type="button" role="menuitem" onClick={() => { closeAppMenu(); setIsShortcutsOpen(true); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <Keyboard className="h-3.5 w-3.5" /> {t('appMenu.shortcuts')}
+                </button>
+                <button type="button" role="menuitem" onClick={() => openAboutSection('about-media-engines')} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <Cpu className="h-3.5 w-3.5" /> {t('appMenu.engines')}
+                </button>
+                <button type="button" role="menuitem" onClick={() => openAboutSection('about-application-updates')} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <RefreshCw className="h-3.5 w-3.5" /> {t('appMenu.updates')}
+                </button>
+                <button type="button" role="menuitem" onClick={() => { closeAppMenu(); openAbout(); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <Info className="h-3.5 w-3.5" /> {t('appMenu.about')}
+                </button>
+                <button type="button" role="menuitem" onClick={() => { closeAppMenu(); void openExternal(SUPPORT_URL); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <CircleHelp className="h-3.5 w-3.5" /> {t('appMenu.support')}
+                </button>
+              </div>
+              <div className="border-t pt-1" style={{ borderColor: 'var(--theme-border)' }}>
+                <button type="button" role="menuitem" onClick={() => { closeAppMenu(); void getCurrentWindow().close(); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-red-500/10 hover:text-red-400 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <Power className="h-3.5 w-3.5" /> {t('appMenu.quit')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Center: Absolute Fixed Position Tabs */}
         <div className="absolute left-1/2 z-20 flex min-w-0 max-w-[calc(100vw-24rem)] -translate-x-1/2 items-center overflow-x-auto">
@@ -810,13 +910,13 @@ export default function App() {
             ) : (
               <>
                 <div className="flex shrink-0 items-start justify-between gap-4">
-                  <div className="flex min-w-0 items-center gap-4"><img src={appIcon} alt="ND Image Converter" className="h-14 w-14 shrink-0 rounded-2xl" /><div className="min-w-0"><h2 id="about-title" className="theme-text-primary text-[22px] font-semibold leading-tight">ND Image Converter</h2><p className="theme-text-secondary mt-1 text-xs">{t('about.version')} v{appVersion} · {aboutPlatformLabel(appTarget)}</p></div></div>
+                  <div className="flex min-w-0 items-center gap-4"><img src={appIcon} alt="ND MediaFlow" className="h-14 w-14 shrink-0 rounded-2xl" /><div className="min-w-0"><h2 id="about-title" className="theme-text-primary text-[22px] font-semibold leading-tight">ND MediaFlow</h2><p className="theme-text-secondary mt-1 text-xs">{t('about.version')} v{appVersion} · {aboutPlatformLabel(appTarget)}</p></div></div>
                   <button ref={aboutCloseButtonRef} type="button" onClick={closeAbout} className="theme-text-muted rounded-lg p-1 hover:theme-text-primary" aria-label={localizedAbout.close}>×</button>
                 </div>
                 <div className="about-modal-content min-h-0 flex-1 overflow-y-auto pr-1">
                   <div id="about-description" className="theme-text-secondary mt-5 space-y-2 text-sm leading-relaxed"><p>{localizedAbout.description}</p><p>{localizedAbout.developed}</p><p>{localizedAbout.licensed}</p></div>
-                  <AppUpdatePanel installedVersion={appVersion} distributionPolicy={distributionPolicy} />
-                  <MediaEngines distributionPolicy={distributionPolicy} />
+                  <div id="about-application-updates"><AppUpdatePanel installedVersion={appVersion} distributionPolicy={distributionPolicy} /></div>
+                  <div id="about-media-engines"><MediaEngines distributionPolicy={distributionPolicy} /></div>
                   <RuntimeDiagnostics />
                   {/* Resource labels preserve the approved Source Code and Open Source &amp; Credits destinations. */}
                   <section className="mt-6 border-t pt-5" style={{ borderColor: 'var(--theme-border)' }} aria-labelledby="about-resources-title"><h3 id="about-resources-title" className="theme-text-primary mb-3 text-base font-semibold">{localizedAbout.resources}</h3><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

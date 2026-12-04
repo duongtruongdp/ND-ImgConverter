@@ -59,7 +59,7 @@ export type GlobalShortcutAction = {
 };
 
 export const GLOBAL_SHORTCUT_ACTIONS: GlobalShortcutAction[] = [
-  { id: 'global.showApplication', label: { en: 'Show / Focus ND Image Converter', vi: 'Hiện / đưa ND Image Converter lên trước' } },
+  { id: 'global.showApplication', label: { en: 'Show / Focus ND MediaFlow', vi: 'Hiện / đưa ND MediaFlow lên trước' } },
   { id: 'global.openShortcuts', label: { en: 'Open Keyboard Shortcuts', vi: 'Mở phím tắt bàn phím' } },
   { id: 'global.openReference', label: { en: 'Open Quick Shortcut Reference', vi: 'Mở bảng phím tắt nhanh' } },
 ];

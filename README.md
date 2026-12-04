@@ -1,4 +1,7 @@
-# ND Image Converter
+# ND MediaFlow
+
+ND MediaFlow, formerly ND Image Converter, is a free and open-source image,
+video, and media conversion toolkit for creators.
 
 **Blazing-fast, privacy-first, offline batch image converter & optimizer for desktop.**
 
@@ -47,7 +50,7 @@ The downloadable release assets include platform installers, checksums, license 
 
 ## 🌟 Overview
 
-**ND Image Converter** is a high-throughput desktop utility designed for photographers, creators, and developers who need instant image format conversions without cloud uploads or privacy compromises.
+**ND MediaFlow** is a high-throughput desktop utility designed for photographers, creators, and developers who need local-first image and media workflows without cloud uploads for conversion.
 
 Built with **Tauri 2**, **React**, and a multi-threaded **Rust processing engine**, all processing happens 100% locally on your hardware.
 
