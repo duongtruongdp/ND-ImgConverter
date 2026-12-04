@@ -1,0 +1,131 @@
+name: Selective Build V3
+
+on:
+  workflow_dispatch:
+    inputs:
+      purpose:
+        description: Build purpose
+        required: true
+        type: choice
+        options: [development-qa, release-candidate, platform-hotfix]
+        default: development-qa
+      macos_arm64:
+        description: Build macOS Apple Silicon DMG
+        required: true
+        type: boolean
+        default: false
+      macos_intel:
+        description: Build macOS Intel DMG
+        required: true
+        type: boolean
+        default: false
+      windows_direct:
+        description: Build Windows x64 Direct EXE
+        required: true
+        type: boolean
+        default: false
+      windows_store:
+        description: Build Windows x64 Store MSIX
+        required: true
+        type: boolean
+        default: false
+      package_version:
+        description: Four-part package version for Store packaging
+        required: true
+        default: 0.9.2.0
+      minimum_windows_version:
+        description: Reviewed Windows.Desktop minimum version
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selective-build-v3-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos-arm64:
+    if: inputs.macos_arm64
+    runs-on: macos-15
+    env:
+      ND_DISTRIBUTION_PROFILE: direct
+      VITE_ND_DISTRIBUTION_PROFILE: direct
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-apple-darwin }
+      - run: npm ci
+      - run: node scripts/prepare-release-runtime.mjs
+        env: { ND_RUNTIME_TARGET: aarch64-apple-darwin }
+      - run: npm run tauri build -- --target aarch64-apple-darwin --bundles dmg
+
+  macos-intel:
+    if: inputs.macos_intel
+    runs-on: macos-15-intel
+    env:
+      ND_DISTRIBUTION_PROFILE: direct
+      VITE_ND_DISTRIBUTION_PROFILE: direct
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-apple-darwin }
+      - run: npm ci
+      - run: node scripts/prepare-release-runtime.mjs
+        env: { ND_RUNTIME_TARGET: x86_64-apple-darwin }
+      - run: npm run tauri build -- --target x86_64-apple-darwin --bundles dmg
+
+  windows-direct:
+    if: inputs.windows_direct
+    runs-on: windows-latest
+    env:
+      ND_DISTRIBUTION_PROFILE: direct
+      VITE_ND_DISTRIBUTION_PROFILE: direct
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-pc-windows-msvc }
+      - run: npm ci
+      - run: node scripts/prepare-release-runtime.mjs
+        env: { ND_RUNTIME_TARGET: x86_64-pc-windows-msvc }
+      - run: npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis
+
+  windows-store:
+    if: inputs.windows_store
+    runs-on: windows-latest
+    env:
+      ND_DISTRIBUTION_PROFILE: store
+      VITE_ND_DISTRIBUTION_PROFILE: store
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-pc-windows-msvc }
+      - run: npm ci
+      - run: node scripts/prepare-release-runtime.mjs
+        env: { ND_RUNTIME_TARGET: x86_64-pc-windows-msvc }
+      - run: npm run tauri build -- --target x86_64-pc-windows-msvc --no-bundle --features store-profile
+      - name: Package unsigned Store MSIX
+        shell: pwsh
+        run: >-
+          ./scripts/package-msix.ps1
+          -Executable "src-tauri/target/x86_64-pc-windows-msvc/release/ND MediaFlow.exe"
+          -PackageVersion "${{ inputs.package_version }}"
+          -MinimumWindowsVersion "${{ inputs.minimum_windows_version }}"
+          -Output "$env:RUNNER_TEMP/ND-MediaFlow-${{ inputs.package_version }}-x64.msix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nd-mediaflow-windows-store-${{ github.sha }}
+          path: ${{ runner.temp }}/ND-MediaFlow-${{ inputs.package_version }}-x64.msix
+          if-no-files-found: error
