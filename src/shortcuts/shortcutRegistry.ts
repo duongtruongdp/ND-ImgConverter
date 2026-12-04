@@ -105,6 +105,14 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
 
 export const getShortcutAction = (id: ShortcutActionId) => SHORTCUT_ACTIONS.find((action) => action.id === id);
 
-export const getShortcutLocale = (): 'en' | 'vi' => typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en';
+export const getShortcutLocale = (): 'en' | 'vi' => {
+  try {
+    const raw = localStorage.getItem('nd-image-converter-settings');
+    const language = raw ? (JSON.parse(raw) as { state?: { language?: string } }).state?.language : null;
+    return language === 'vi' ? 'vi' : 'en';
+  } catch {
+    return 'en';
+  }
+};
 
 export const getShortcutLabel = (id: ShortcutActionId, locale = getShortcutLocale()) => getShortcutAction(id)?.label[locale] ?? id;

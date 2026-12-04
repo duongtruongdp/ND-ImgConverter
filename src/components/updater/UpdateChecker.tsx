@@ -19,7 +19,7 @@ import {
 import { Dropdown } from '../ui/Dropdown';
 import { detectInstallationMethod, installationMethodLabel, type InstallationMethod } from './installationMethod';
 import { checkHomebrewAvailability, HOMEBREW_UPGRADE_COMMAND, type HomebrewAvailability } from './homebrewService';
-import { getShortcutLocale } from '../../shortcuts/shortcutRegistry';
+import { useTranslation } from '../../i18n';
 
 const RELEASES_PAGE = 'https://github.com/duongtruongdp/ND-ImgConverter/releases';
 const nativeTarget = async (): Promise<AppUpdateTarget> => {
@@ -61,7 +61,7 @@ type UpdatePanelProps = {
 };
 
 export const AppUpdatePanel = ({ installedVersion }: UpdatePanelProps) => {
-  const locale = getShortcutLocale();
+  const { locale } = useTranslation();
   const localized = locale === 'vi' ? {
     installed: 'Phiên bản đang dùng',
     installation: 'Cách cài đặt',
@@ -226,6 +226,7 @@ export const AppUpdatePanel = ({ installedVersion }: UpdatePanelProps) => {
 let automaticCheckStarted = false;
 
 export const UpdateChecker = () => {
+  const { locale } = useTranslation();
   const [update, setUpdate] = useState<ReleaseUpdate | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const mounted = useRef(true);
@@ -258,15 +259,15 @@ export const UpdateChecker = () => {
   if (!isOpen || !update) return null;
   const hasInstaller = Boolean(update.installer);
   return <div className="theme-surface-elevated fixed right-6 top-14 z-50 max-w-sm select-none rounded-2xl border border-blue-500/40 p-4 shadow-2xl backdrop-blur-xl">
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex items-center gap-2"><div className="rounded-lg bg-blue-500/20 p-1.5 text-blue-400"><Sparkles className="h-4 w-4" /></div><div><h4 className="theme-text-primary text-xs font-semibold">Update Available</h4><p className="mt-0.5 text-[11px] theme-text-secondary">v<span className="font-mono font-medium text-blue-400">{update.version}</span> for {targetLabel(update.target)}.</p></div></div>
-      <button type="button" aria-label="Close update notice" onClick={() => setIsOpen(false)} className="p-1 theme-text-muted hover:theme-text-primary"><X className="h-3.5 w-3.5" /></button>
+      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-center gap-2"><div className="rounded-lg bg-blue-500/20 p-1.5 text-blue-400"><Sparkles className="h-4 w-4" /></div><div><h4 className="theme-text-primary text-xs font-semibold">{locale === 'vi' ? 'Có bản cập nhật' : 'Update Available'}</h4><p className="mt-0.5 text-[11px] theme-text-secondary">v<span className="font-mono font-medium text-blue-400">{update.version}</span> · {targetLabel(update.target)}.</p></div></div>
+      <button type="button" aria-label={locale === 'vi' ? 'Đóng thông báo cập nhật' : 'Close update notice'} onClick={() => setIsOpen(false)} className="p-1 theme-text-muted hover:theme-text-primary"><X className="h-3.5 w-3.5" /></button>
     </div>
     {update.releaseNotes && <p className="mt-3 text-[11px] leading-relaxed theme-text-secondary">{update.releaseNotes}</p>}
-    {!hasInstaller && <p className="mt-2 text-[10px] leading-relaxed theme-text-muted">No installer for this device. Open the release page to choose another download.</p>}
+    {!hasInstaller && <p className="mt-2 text-[10px] leading-relaxed theme-text-muted">{locale === 'vi' ? 'Không có bộ cài cho thiết bị này. Mở trang phát hành để chọn bản tải xuống khác.' : 'No installer for this device. Open the release page to choose another download.'}</p>}
     <button type="button" onClick={() => void openUrl(updateDestination(update)).catch((reason) => console.debug('Failed to open update:', reason))} className="app-primary-action mt-3 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-medium">
       {hasInstaller ? <Download className="h-3 w-3" /> : <ExternalLink className="h-3 w-3" />}
-      {hasInstaller ? 'Download Update' : 'Open Release Page'}
+      {hasInstaller ? (locale === 'vi' ? 'Tải bản cập nhật' : 'Download Update') : (locale === 'vi' ? 'Mở trang phát hành' : 'Open Release Page')}
     </button>
   </div>;
 };

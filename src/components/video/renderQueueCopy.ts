@@ -1,20 +1,22 @@
+import { useSettingsStore } from '../../stores/settingsStore';
+import { translate } from '../../i18n';
+
 export type RenderQueueLocale = 'en' | 'vi';
 
 export const getRenderQueueLocale = (): RenderQueueLocale => {
-  if (typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('vi')) return 'vi';
-  return 'en';
+  return useSettingsStore.getState().language;
 };
 
 export const getRenderQueueCopy = (locale: RenderQueueLocale = getRenderQueueLocale()) => locale === 'vi'
   ? {
-      clearAll: 'Xóa tất cả',
-      confirmTitle: 'Xóa hàng đợi render?',
-      confirmMessage: (count: number) => `Xóa tất cả ${count} mục khỏi hàng đợi? Các tệp đã render sẽ không bị xóa.`,
-      cancel: 'Hủy',
+      clearAll: translate(locale, 'common.clearAll'),
+      confirmTitle: translate(locale, 'queue.confirmClearTitle'),
+      confirmMessage: (count: number) => translate(locale, 'queue.confirmClearMessage', { count }),
+      cancel: translate(locale, 'common.cancel'),
     }
   : {
-      clearAll: 'Clear All',
-      confirmTitle: 'Clear render queue?',
-      confirmMessage: (count: number) => `Remove all ${count} items from the queue? Rendered files will not be deleted.`,
-      cancel: 'Cancel',
+      clearAll: translate(locale, 'common.clearAll'),
+      confirmTitle: translate(locale, 'queue.confirmClearTitle'),
+      confirmMessage: (count: number) => translate(locale, 'queue.confirmClearMessage', { count }),
+      cancel: translate(locale, 'common.cancel'),
     };

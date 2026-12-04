@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { OutputFormat, ResizeMode } from '../types/conversion';
 import { VideoCodec, VideoOutputFormat } from '../types/video';
+import type { Locale } from '../i18n/types';
 
 export type WatermarkPosition =
   | 'TopLeft'
@@ -53,6 +54,7 @@ export interface ConversionSettings {
   stripMetadata: boolean;
   watermark: WatermarkConfig;
   theme: 'dark' | 'light';
+  language: Locale;
   videoOutputFormat: VideoOutputFormat;
   videoCodec: VideoCodec;
   videoQuality: number;
@@ -74,6 +76,7 @@ export interface SettingsState extends ConversionSettings {
   setStripMetadata: (strip: boolean) => void;
   setWatermark: (watermark: WatermarkConfig) => void;
   setTheme: (theme: 'dark' | 'light') => void;
+  setLanguage: (language: Locale) => void;
   setVideoProfile: (profile: Partial<Pick<ConversionSettings, 'videoOutputFormat' | 'videoCodec' | 'videoQuality' | 'videoAudio' | 'videoForceCfr' | 'videoTargetFps'>>) => void;
 }
 
@@ -101,6 +104,7 @@ export const useSettingsStore = create<SettingsState>()(
         scalePercent: 15,
       },
       theme: 'dark',
+      language: 'en',
       videoOutputFormat: 'webm',
       videoCodec: 'vp9',
       videoQuality: 80,
@@ -129,10 +133,19 @@ export const useSettingsStore = create<SettingsState>()(
       setStripMetadata: (stripMetadata: boolean) => set({ stripMetadata }),
       setWatermark: (watermark: WatermarkConfig) => set({ watermark }),
       setTheme: (theme) => set({ theme }),
+      setLanguage: (language) => set({ language }),
       setVideoProfile: (profile) => set(profile),
     }),
     {
       name: 'nd-image-converter-settings',
+      merge: (persisted, current) => {
+        const restored = (persisted ?? {}) as Partial<SettingsState>;
+        return {
+          ...current,
+          ...restored,
+          language: restored.language === 'vi' ? 'vi' : 'en',
+        };
+      },
     }
   )
 );

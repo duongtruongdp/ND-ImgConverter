@@ -3,10 +3,12 @@ import { UploadCloud } from 'lucide-react';
 import { openNativeDialog } from '../ui/nativeDialog';
 import { useFileStore } from '../../stores/fileStore';
 import { ImageItem } from '../../types/conversion';
+import { useTranslation } from '../../i18n';
 
 export const DropZone: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const addFiles = useFileStore((state) => state.addFiles);
+  const { t } = useTranslation();
 
   const handleSelectFiles = async () => {
     try {
@@ -58,10 +60,10 @@ export const DropZone: React.FC = () => {
         <UploadCloud className="w-8 h-8" />
       </div>
       <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 mb-1">
-        Drop images here or click to browse
+        {t('converter.dropzone')}
       </h3>
       <p className="text-xs text-zinc-400 dark:text-zinc-500">
-        Supports JPG, JPEG, PNG, WebP
+        {t('converter.orBrowse')} · JPG, JPEG, PNG, WebP
       </p>
     </div>
   );

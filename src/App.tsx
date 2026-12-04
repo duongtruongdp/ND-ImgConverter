@@ -43,6 +43,9 @@ import { VideoDownloaderTab } from './components/video/VideoDownloaderTab';
 import { RuntimeDiagnostics } from './components/settings/RuntimeDiagnostics';
 import { MediaEngines } from './components/settings/MediaEngines';
 import { EngineUpdateNotice } from './components/settings/EngineUpdateNotice';
+import { DeveloperSupportSection } from './components/settings/DeveloperSupportSection';
+import { LanguageSelector } from './components/settings/LanguageSelector';
+import { useTranslation } from './i18n';
 import { KeyboardShortcutsManager } from './components/settings/KeyboardShortcutsManager';
 import { openNativeDialog } from './components/ui/nativeDialog';
 import { getShortcutLabel, getShortcutLocale } from './shortcuts/shortcutRegistry';
@@ -113,6 +116,7 @@ const formatBytes = (bytes: number) => {
 export default function App() {
   const { files, removeFile, clearFiles, addFiles, updateFileStatus, updateBatchFileInfo } = useFileStore();
   const settings = useSettingsStore();
+  const { t } = useTranslation();
   
   const [currentTab, setCurrentTab] = useState<'converter' | 'automation' | 'video' | 'video-converter' | 'grab-stills' | 'video-downloader'>('converter');
   const [isAboutOpen, setIsAboutOpen] = useState(false);
@@ -128,7 +132,7 @@ export default function App() {
   const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isShortcutReferenceOpen, setIsShortcutReferenceOpen] = useState(false);
-  const localizedAbout = aboutCopy(getShortcutLocale());
+  const localizedAbout = aboutCopy(settings.language);
   
   const formatMenuRef = useRef<HTMLDivElement>(null);
   const aboutCloseButtonRef = useRef<HTMLButtonElement>(null);
@@ -136,7 +140,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
-  }, [settings.theme]);
+    document.documentElement.lang = settings.language;
+  }, [settings.theme, settings.language]);
 
   useEffect(() => {
     setIsFormatMenuOpen(false);
@@ -429,8 +434,8 @@ export default function App() {
         </button>
 
         {/* Center: Absolute Fixed Position Tabs */}
-        <div className="absolute left-1/2 -translate-x-1/2 flex items-center z-20">
-          <div className="flex items-center gap-1 bg-[#15181e] p-1 rounded-xl border border-zinc-800/80 shadow-inner">
+        <div className="absolute left-1/2 z-20 flex min-w-0 max-w-[calc(100vw-24rem)] -translate-x-1/2 items-center overflow-x-auto">
+          <div className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-zinc-800/80 bg-[#15181e] p-1 shadow-inner">
             <button
               onClick={() => setCurrentTab('converter')}
               className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
@@ -439,28 +444,29 @@ export default function App() {
                     : 'app-nav-item text-zinc-400'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" /> Image Converter
+              <Layers className="w-3.5 h-3.5" /> <span className="whitespace-nowrap">{settings.language === 'vi' ? t('nav.imageConverterCompact') : t('nav.imageConverter')}</span>
             </button>
-            <button onClick={() => setCurrentTab('video-converter')} className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'video-converter' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><ArrowRight className="w-3.5 h-3.5" /> Video Converter</button>
+            <button onClick={() => setCurrentTab('video-converter')} className={`text-[11px] font-medium px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${currentTab === 'video-converter' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><ArrowRight className="w-3.5 h-3.5" /> {settings.language === 'vi' ? t('nav.videoConverterCompact') : t('nav.videoConverter')}</button>
             <button
               onClick={() => setCurrentTab('video')}
               className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'video' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}
             >
-              <Activity className="w-3.5 h-3.5" /> Video to GIF
+              <Activity className="w-3.5 h-3.5" /> <span className="whitespace-nowrap">{settings.language === 'vi' ? t('nav.videoToGifCompact') : t('nav.videoToGif')}</span>
             </button>
-            <button onClick={() => setCurrentTab('automation')} className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'automation' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><Activity className="w-3.5 h-3.5" /> Watch Folder</button>
-            <button onClick={() => setCurrentTab('grab-stills')} className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'grab-stills' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><Camera className="w-3.5 h-3.5" /> Grab Stills</button>
-            <button onClick={() => setCurrentTab('video-downloader')} className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'video-downloader' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><CloudDownload className="w-3.5 h-3.5" /> Download</button>
+            <button onClick={() => setCurrentTab('automation')} className={`text-[11px] font-medium px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${currentTab === 'automation' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><Activity className="w-3.5 h-3.5" /> {settings.language === 'vi' ? t('nav.watchFolderCompact') : t('nav.watchFolder')}</button>
+            <button onClick={() => setCurrentTab('grab-stills')} className={`text-[11px] font-medium px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${currentTab === 'grab-stills' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><Camera className="w-3.5 h-3.5" /> {settings.language === 'vi' ? t('nav.grabStillsCompact') : t('nav.grabStills')}</button>
+            <button onClick={() => setCurrentTab('video-downloader')} className={`text-[11px] font-medium px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${currentTab === 'video-downloader' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><CloudDownload className="w-3.5 h-3.5" /> {settings.language === 'vi' ? t('nav.downloadCompact') : t('nav.download')}</button>
           </div>
         </div>
 
         {/* Right: Presets & Quick Actions */}
         <div className="flex items-center gap-2 z-10">
-          <button type="button" onClick={() => setIsShortcutsOpen(true)} className="h-7 w-7 rounded-lg bg-[#171a21] border border-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition cursor-pointer" title="Keyboard Shortcuts" aria-label="Keyboard Shortcuts"><Keyboard className="w-3.5 h-3.5" /></button>
+          <button type="button" onClick={() => setIsShortcutsOpen(true)} className="h-7 w-7 rounded-lg bg-[#171a21] border border-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition cursor-pointer" title={t('nav.keyboardShortcuts')} aria-label={t('nav.keyboardShortcuts')}><Keyboard className="w-3.5 h-3.5" /></button>
+          <LanguageSelector compact />
           <button
             onClick={() => settings.setTheme(settings.theme === 'dark' ? 'light' : 'dark')}
             className="h-7 w-7 rounded-lg bg-[#171a21] border border-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition cursor-pointer"
-            title={`Switch to ${settings.theme === 'dark' ? 'light' : 'dark'} theme`}
+            title={settings.theme === 'dark' ? t('nav.switchToLight') : t('nav.switchToDark')}
           >
             {settings.theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
@@ -489,12 +495,12 @@ export default function App() {
                     onClick={handleSelectFiles}
                     className="app-primary-action text-[11px] font-medium px-3 py-1.5 rounded-lg border border-blue-500/60 flex items-center gap-1.5 transition cursor-pointer"
                   >
-                    <Plus className="w-3 h-3" /> Add
+                    <Plus className="w-3 h-3" /> {t('converter.add')}
                   </button>
                   <button
                     onClick={clearFiles}
                     className="text-[11px] font-medium px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 flex items-center gap-1 transition cursor-pointer"
-                    title="Clear All"
+                    title={t('common.clearAll')}
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -521,11 +527,11 @@ export default function App() {
                 <div className="p-4 rounded-2xl bg-[#181b22] border border-zinc-700/40 mb-4 shadow-2xl text-blue-400">
                   <Upload className="w-8 h-8 stroke-[1.75]" />
                 </div>
-                <h2 className="text-sm font-medium text-zinc-200 mb-1">Drop images or camera RAW files here</h2>
-                <p className="text-xs text-zinc-500 mb-4">or click to browse from computer ({getShortcutLabel('general.openFiles')})</p>
+                <h2 className="text-sm font-medium text-zinc-200 mb-1">{t('converter.dropzone')}</h2>
+                <p className="text-xs text-zinc-500 mb-4">{t('converter.orBrowse')} ({getShortcutLabel('general.openFiles')})</p>
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] tracking-wider uppercase font-semibold text-zinc-400 bg-[#161920] px-3 py-1.5 rounded-full border border-zinc-800">
-                    50+ INPUT FORMATS • 12 OUTPUT FORMATS
+                    {t('converter.formatSummary')}
                   </span>
                 </div>
               </div>
@@ -573,21 +579,21 @@ export default function App() {
 
                       <div className="flex items-center gap-2.5">
                         {file.status === 'queued' && (
-                          <span className="app-status-ready text-[10px] px-2 py-0.5 rounded-md border">Ready</span>
+                          <span className="app-status-ready text-[10px] px-2 py-0.5 rounded-md border">{t('common.ready')}</span>
                         )}
                         {file.status === 'processing' && (
                           <span className="text-[10px] text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-md border border-blue-500/20 flex items-center gap-1">
-                            <Loader2 className="w-3 h-3 animate-spin" /> Processing
+                            <Loader2 className="w-3 h-3 animate-spin" /> {t('common.processing')}
                           </span>
                         )}
                         {file.status === 'completed' && (
                           <div className="flex items-center gap-1.5">
                             <span className="app-status-done text-[10px] px-2 py-0.5 rounded-md border flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3" /> Done
+                              <CheckCircle2 className="w-3 h-3" /> {t('common.done')}
                             </span>
                             <button
                               onClick={() => setSelectedComparisonItem(file)}
-                              title="Compare Before / After"
+                              title={t('converter.compare')}
                               className="text-zinc-400 hover:text-blue-400 p-1.5 hover:bg-zinc-800 rounded-lg transition cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -595,7 +601,7 @@ export default function App() {
                             {file.outputPath && (
                               <button
                                 onClick={() => handleReveal(file.outputPath!)}
-                                title="Show in Finder"
+                                title={t('converter.showInFinder')}
                                 className="text-zinc-400 hover:text-zinc-200 p-1.5 hover:bg-zinc-800 rounded-lg transition cursor-pointer"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
@@ -605,7 +611,7 @@ export default function App() {
                         )}
                         {file.status === 'failed' && (
                           <span className="text-[10px] text-red-400 bg-red-500/10 px-2 py-0.5 rounded-md border border-red-500/20 flex items-center gap-1" title={file.errorMessage}>
-                            <AlertCircle className="w-3 h-3" /> Error
+                            <AlertCircle className="w-3 h-3" /> {t('common.error')}
                           </span>
                         )}
 
@@ -644,7 +650,7 @@ export default function App() {
                   onClick={() => setIsFormatMenuOpen(!isFormatMenuOpen)}
                   className="h-8 px-3 rounded-xl bg-[#171a21] hover:bg-[#1e222b] border border-zinc-800 hover:border-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-2 transition cursor-pointer shadow-sm"
                 >
-                  <span className="text-zinc-400 font-normal">Format</span>
+                  <span className="text-zinc-400 font-normal">{t('converter.format')}</span>
                   <span className="font-semibold text-blue-400 uppercase tracking-wider">{settings.format}</span>
                   <ChevronDown className={`w-3.5 h-3.5 text-zinc-500 transition-transform duration-200 ${isFormatMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -652,8 +658,8 @@ export default function App() {
                 {isFormatMenuOpen && (
                   <div className="theme-surface-elevated absolute bottom-11 left-0 w-[420px] border rounded-2xl p-3.5 shadow-2xl backdrop-blur-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
                     <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-zinc-800/80 px-1">
-                      <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">Select Output Format</span>
-                      <span className="text-[10px] text-zinc-400 font-mono">{ALL_OUTPUT_FORMATS.length} Formats</span>
+                      <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">{t('converter.selectOutputFormat')}</span>
+                      <span className="text-[10px] text-zinc-400 font-mono">{t('converter.formatsCount', { count: ALL_OUTPUT_FORMATS.length })}</span>
                     </div>
                     <div className="grid grid-cols-4 gap-1.5 max-h-60 overflow-y-auto pr-1">
                       {ALL_OUTPUT_FORMATS.map((item) => (
@@ -692,7 +698,7 @@ export default function App() {
                         : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    {mode === 'original' ? 'Original' : mode === 'width' ? 'Width' : 'Scale %'}
+                    {mode === 'original' ? t('converter.originalShort') : mode === 'width' ? t('converter.widthShort') : t('converter.scaleShort')}
                   </button>
                 ))}
 
@@ -721,11 +727,11 @@ export default function App() {
               <button
                 onClick={handleSelectOutputFolder}
                 className="h-8 px-3 rounded-xl bg-[#171a21] hover:bg-[#1e222b] border border-zinc-800 hover:border-zinc-700 text-zinc-300 text-xs font-medium flex items-center gap-2 transition cursor-pointer shadow-sm"
-                title={settings.outputDirectory ? `Output: ${settings.outputDirectory}` : 'Same folder as source'}
+                title={settings.outputDirectory ? `${t('workspace.outputFolder')}: ${settings.outputDirectory}` : t('converter.sameFolderAsSource')}
               >
                 <FolderOpen className="w-3.5 h-3.5 text-zinc-400" />
                 <span className="max-w-[110px] truncate">
-                  {settings.outputDirectory ? settings.outputDirectory.split('/').pop() : 'Source Dir'}
+                  {settings.outputDirectory ? settings.outputDirectory.split('/').pop() : t('converter.sourceDir')}
                 </span>
               </button>
             </div>
@@ -733,7 +739,7 @@ export default function App() {
             {/* Action Buttons */}
             <div className="flex items-center gap-3">
               <span className="text-[11px] text-zinc-400 font-mono">
-                {isConverting ? `${progress.completed}/${progress.total}` : `${files.length} items`}
+                {isConverting ? `${progress.completed}/${progress.total}` : t('converter.itemsCount', { count: files.length })}
               </span>
 
               {isConverting ? (
@@ -742,18 +748,18 @@ export default function App() {
                   className="h-8 px-4 bg-red-600/80 hover:bg-red-600 text-white font-medium text-xs rounded-xl flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <Square className="w-3 h-3 fill-current" />
-                  <span>Cancel</span>
+                  <span>{t('converter.cancel')}</span>
                 </button>
               ) : (
                 <button
                   disabled={files.length === 0}
                   onClick={handleStartBatch}
-                  title={`Convert files (${getShortcutLabel('general.startBatch')})`}
-                  aria-label={`Convert files (${getShortcutLabel('general.startBatch')})`}
+                  title={getShortcutLabel('general.startBatch') ? `${t('converter.convert')} · ${getShortcutLabel('general.startBatch')}` : t('converter.convert')}
+                  aria-label={t('converter.convert')}
                   className="h-8 px-4.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-30 disabled:hover:bg-blue-600 text-white font-medium text-xs rounded-xl flex items-center gap-2 shadow-lg shadow-blue-600/25 transition cursor-pointer active:scale-95"
                 >
                   <Play className="w-3 h-3 fill-current" />
-                  <span>Convert</span>
+                  <span>{t('converter.convert')}</span>
                 </button>
               )}
             </div>
@@ -801,7 +807,7 @@ export default function App() {
             ) : (
               <>
                 <div className="flex shrink-0 items-start justify-between gap-4">
-                  <div className="flex min-w-0 items-center gap-4"><img src={appIcon} alt="ND Image Converter" className="h-14 w-14 shrink-0 rounded-2xl" /><div className="min-w-0"><h2 id="about-title" className="theme-text-primary text-[22px] font-semibold leading-tight">ND Image Converter</h2><p className="theme-text-secondary mt-1 text-xs">Version v{appVersion} · {aboutPlatformLabel(appTarget)}</p></div></div>
+                  <div className="flex min-w-0 items-center gap-4"><img src={appIcon} alt="ND Image Converter" className="h-14 w-14 shrink-0 rounded-2xl" /><div className="min-w-0"><h2 id="about-title" className="theme-text-primary text-[22px] font-semibold leading-tight">ND Image Converter</h2><p className="theme-text-secondary mt-1 text-xs">{t('about.version')} v{appVersion} · {aboutPlatformLabel(appTarget)}</p></div></div>
                   <button ref={aboutCloseButtonRef} type="button" onClick={closeAbout} className="theme-text-muted rounded-lg p-1 hover:theme-text-primary" aria-label={localizedAbout.close}>×</button>
                 </div>
                 <div className="about-modal-content min-h-0 flex-1 overflow-y-auto pr-1">
@@ -816,6 +822,7 @@ export default function App() {
                     <button type="button" onClick={() => setAboutSubview('credits')} className="theme-surface-control flex h-14 items-center justify-between rounded-xl border px-4 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-3"><Boxes className="h-[18px] w-[18px] theme-text-muted" /><span>{localizedAbout.credits}</span></span><ArrowRight className="h-4 w-4 theme-text-muted" /></button>
                     <button type="button" onClick={() => void openExternal(SUPPORT_URL)} className="theme-surface-control flex h-14 items-center justify-between rounded-xl border px-4 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-3"><MessageCircle className="h-[18px] w-[18px] theme-text-muted" /><span>{localizedAbout.support}</span></span><ExternalLink className="h-4 w-4 theme-text-muted" /></button>
                   </div></section>
+                  <DeveloperSupportSection />
                   {aboutError && <p className="theme-error mt-3 break-words text-xs">{aboutError}</p>}
                 </div>
                 <div className="flex shrink-0 justify-end border-t pt-3" style={{ borderColor: 'var(--theme-border)' }}><button type="button" onClick={closeAbout} className="app-primary-action rounded-lg px-4 py-2 text-sm">{localizedAbout.close}</button></div>

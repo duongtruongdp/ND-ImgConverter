@@ -27,6 +27,7 @@
     "test:a6-r3-ui": "node --test scripts/test-a6-r3-ui.mjs",
     "test:app-updater": "node --experimental-strip-types --test scripts/test-app-updater.mjs",
     "test:download-page": "node --test scripts/test-download-page.mjs",
+    "test:localization": "node --test scripts/test-localization.mjs",
     "benchmark:gif": "node scripts/benchmark-gif.mjs",
     "verify:runtime": "node scripts/verify-runtime-bundle.mjs src-tauri --require-downloader",
     "verify:release-sources": "node scripts/verify-release-sources.mjs",

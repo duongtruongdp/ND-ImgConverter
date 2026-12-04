@@ -10,6 +10,7 @@ import {
   Eye
 } from 'lucide-react';
 import { openNativeDialog } from '../ui/nativeDialog';
+import { useTranslation } from '../../i18n';
 
 const POSITIONS: { id: WatermarkPosition; label: string }[] = [
   { id: 'TopLeft', label: 'TL' },
@@ -30,6 +31,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
     watermark, 
     setWatermark 
   } = useSettingsStore();
+  const { t } = useTranslation();
 
   const handleSelectImage = async () => {
     try {
@@ -73,8 +75,8 @@ export const WatermarkAndMetaPanel: React.FC = () => {
         <div className="flex items-center gap-2.5">
           <ShieldCheck className={`w-4 h-4 ${stripMetadata ? 'text-emerald-400' : 'text-zinc-500'}`} />
           <div>
-            <div className="text-xs font-semibold text-zinc-100">Strip EXIF / Metadata</div>
-            <div className="text-[10px] text-zinc-500">Remove GPS & camera tags for minimal size</div>
+            <div className="text-xs font-semibold text-zinc-100">{t('watermark.stripMetadata')}</div>
+            <div className="text-[10px] text-zinc-500">{t('watermark.stripMetadataDescription')}</div>
           </div>
         </div>
         <button
@@ -103,8 +105,8 @@ export const WatermarkAndMetaPanel: React.FC = () => {
         <div className="flex items-center gap-2.5">
           <Sparkles className={`w-4 h-4 ${watermark.enabled ? 'text-blue-400' : 'text-zinc-500'}`} />
           <div>
-            <div className="text-xs font-semibold text-zinc-100">Watermark Overlay</div>
-            <div className="text-[10px] text-zinc-500">Stamp text or custom logo</div>
+            <div className="text-xs font-semibold text-zinc-100">{t('watermark.overlay')}</div>
+            <div className="text-[10px] text-zinc-500">{t('watermark.overlayDescription')}</div>
           </div>
         </div>
         <button
@@ -133,7 +135,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] uppercase font-semibold tracking-wider text-zinc-400 flex items-center gap-1">
-                <Eye className="w-3 h-3 text-blue-400" /> Live Placement Preview
+                <Eye className="w-3 h-3 text-blue-400" /> {t('watermark.preview')}
               </span>
               <span className="text-[10px] text-zinc-500 font-mono">16:9 Canvas</span>
             </div>
@@ -164,7 +166,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
                 watermark.isText ? 'bg-blue-600 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <Type className="w-3 h-3" /> Text
+              <Type className="w-3 h-3" /> {t('watermark.text')}
             </button>
             <button
               onClick={() => setWatermark({ ...watermark, isText: false })}
@@ -172,7 +174,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
                 !watermark.isText ? 'bg-blue-600 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <ImageIcon className="w-3 h-3" /> Logo
+              <ImageIcon className="w-3 h-3" /> {t('watermark.logo')}
             </button>
           </div>
 
@@ -182,7 +184,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
               type="text"
               value={watermark.textContent}
               onChange={(e) => setWatermark({ ...watermark, textContent: e.target.value })}
-              placeholder="e.g. © 2026 ND ImgConverter"
+                placeholder={t('watermark.textPlaceholder')}
               className="w-full bg-[#161920] border border-zinc-700/80 rounded-xl px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-blue-500 font-sans"
             />
           ) : (
@@ -190,14 +192,14 @@ export const WatermarkAndMetaPanel: React.FC = () => {
               <input
                 type="text"
                 readOnly
-                value={watermark.imagePath ? watermark.imagePath.split('/').pop() : 'No logo selected...'}
+                value={watermark.imagePath ? watermark.imagePath.split('/').pop() : t('watermark.noLogo')}
                 className="flex-1 bg-[#161920] border border-zinc-700/80 rounded-xl px-2.5 py-1.5 text-xs text-zinc-400 truncate outline-none font-mono"
               />
               <button
                 onClick={handleSelectImage}
                 className="h-8 px-2.5 bg-[#202530] hover:bg-zinc-700 text-zinc-200 text-xs rounded-xl flex items-center gap-1 border border-zinc-700 transition cursor-pointer"
               >
-                <FolderOpen className="w-3 h-3" /> Browse
+                <FolderOpen className="w-3 h-3" /> {t('common.browse')}
               </button>
             </div>
           )}
@@ -206,7 +208,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
           <div className="grid grid-cols-2 gap-3 pt-1">
             {/* 9-Point Grid */}
             <div className="flex flex-col justify-between">
-              <span className="text-[10px] uppercase font-semibold tracking-wider text-zinc-500">Anchor</span>
+              <span className="text-[10px] uppercase font-semibold tracking-wider text-zinc-500">{t('watermark.anchor')}</span>
               <div className="grid grid-cols-3 gap-1 w-24 p-1 bg-[#161920] rounded-xl border border-zinc-800">
                 {POSITIONS.map((pos) => (
                   <button
@@ -228,7 +230,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
             <div className="space-y-2">
               <div>
                 <div className="flex justify-between text-[10px] text-zinc-400 mb-0.5 font-medium">
-                  <span>Scale</span>
+                  <span>{t('watermark.scale')}</span>
                   <span className="text-blue-400 font-mono">{watermark.scalePercent}%</span>
                 </div>
                 <input
@@ -243,7 +245,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
 
               <div>
                 <div className="flex justify-between text-[10px] text-zinc-400 mb-0.5 font-medium">
-                  <span>Opacity</span>
+                  <span>{t('watermark.opacity')}</span>
                   <span className="text-blue-400 font-mono">{Math.round(watermark.opacity * 100)}%</span>
                 </div>
                 <input

@@ -45,9 +45,9 @@ test('About resources are offline-capable, keyboard-safe and least-privilege', (
 });
 
 test('downloader keeps sign-in opt-in and exposes the compact multi-source queue', () => {
-  assert.match(downloader, /> Media Downloader</);
-  assert.match(downloader, /Paste one or more media links/);
-  assert.match(downloader, /Analyze links/);
+  assert.match(downloader, /nav\.download/);
+  assert.match(downloader, /workspace\.pasteLinks/);
+  assert.match(downloader, /workspace\.analyzeLinks/);
   assert.match(downloader, /MP4 video/);
   assert.match(downloader, /Parallel downloads/);
   assert.match(downloader, /Connections per download/);
@@ -56,14 +56,14 @@ test('downloader keeps sign-in opt-in and exposes the compact multi-source queue
   assert.match(downloader, /selectedIndexExpression\(source\.selectedPlaylist\)/);
   assert.match(downloader, /selectedIndices: isGallery \? source\.selectedGallery/);
   assert.match(downloader, /jobId: job\.id/);
-  assert.match(downloader, /Ready to retry/);
+  assert.match(downloader, /downloader\.retry/);
   assert.match(downloader, /slice\(0, visibleCount\)/);
   assert.match(downloader, /Show more/);
   assert.match(downloader, /Browser sign-in/);
   assert.match(downloader, /label: 'No sign-in'/);
-  assert.match(downloader, /No downloads yet\./);
+  assert.match(downloader, /downloader\.noDownloads/);
   assert.doesNotMatch(downloader, />PO Token provider:/);
-  assert.match(downloader, /Show folder/);
+  assert.match(downloader, /downloader\.showFolder/);
   assert.match(diagnostics, /refresh_runtime_diagnostics/);
   assert.match(engines, /refresh_engine_inventory/);
 });
