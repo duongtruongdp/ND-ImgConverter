@@ -304,11 +304,34 @@ jobs:
             test -f "$resource" || { echo "Missing required runtime resource: $resource" >&2; exit 1; }
           done
       - run: npm run tauri build -- --target x86_64-pc-windows-msvc --no-bundle --features store-profile
+      - name: Resolve Store executable from Cargo build output
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $metadata = cargo metadata --no-deps --format-version 1 --manifest-path src-tauri/Cargo.toml | ConvertFrom-Json
+          $package = $metadata.packages | Where-Object { $_.name -eq 'nd-image-converter' } | Select-Object -First 1
+          if ($null -eq $package) { throw 'Cargo package nd-image-converter was not found in build metadata.' }
+          $targetDir = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\target\x86_64-pc-windows-msvc\release'
+          $expected = Join-Path $targetDir ($package.name + '.exe')
+          $candidates = @(Get-ChildItem -LiteralPath $targetDir -Filter '*.exe' -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName -eq $targetDir -and $_.Name -notlike '*uninstall*' })
+          if (-not (Test-Path -LiteralPath $expected -PathType Leaf)) {
+            $names = ($candidates | ForEach-Object Name) -join ', '
+            throw "Cargo build executable was not found at $expected. Root executables: $names"
+          }
+          $bytes = [System.IO.File]::ReadAllBytes($expected)
+          if ($bytes.Length -lt 64) { throw "Store executable is too small to be a PE file: $expected" }
+          $peOffset = [BitConverter]::ToInt32($bytes, 0x3c)
+          $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          if ($machine -ne 0x8664) { throw ("Store executable is not x64 (PE machine 0x{0:X4}): $expected" -f $machine) }
+          "ND_STORE_EXECUTABLE=$expected" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ND_STORE_EXECUTABLE_NAME=$($package.name).exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Output "Resolved Store executable: $expected [$($bytes.Length) bytes, x64]"
       - name: Package unsigned Store MSIX
         shell: pwsh
         run: >-
           ./scripts/package-msix.ps1
-          -Executable "src-tauri/target/x86_64-pc-windows-msvc/release/ND MediaFlow.exe"
+          -Executable "$env:ND_STORE_EXECUTABLE"
           -PackageVersion "${{ inputs.package_version }}"
           -MinimumWindowsVersion "${{ inputs.minimum_windows_version }}"
           -MakeAppxPath "$env:ND_MAKEAPPX_PATH"
