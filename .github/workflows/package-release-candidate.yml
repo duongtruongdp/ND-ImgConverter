@@ -195,18 +195,18 @@ jobs:
             unzip -p "release-candidate/$archive" "Installation Guide.pdf" > "$pdf"
             pages="$(pdfinfo "$pdf" | awk '/^Pages:/ {print $2}')"
             test "$pages" -ge 2
-            pdftotext "$pdf" - | grep -q 'TIẾNG VIỆT'
-            pdftotext "$pdf" - | grep -q 'ENGLISH'
-            pdftotext "$pdf" - | grep -q 'ND Image Converter'
-            pdftotext "$pdf" - | grep -q 'SHA256SUMS'
+            pdftotext "$pdf" - | grep -F 'TIẾNG VIỆT' >/dev/null
+            pdftotext "$pdf" - | grep -F 'ENGLISH' >/dev/null
+            pdftotext "$pdf" - | grep -F 'ND Image Converter' >/dev/null
+            pdftotext "$pdf" - | grep -F 'SHA256SUMS' >/dev/null
             grep -a -q 'https://github.com/duongtruongdp/ND-ImgConverter' "$pdf"
             grep -a -q 'https://duongtruongdp.net' "$pdf"
             grep -a -q 'https://www.facebook.com/nhatduong.truongnguyen' "$pdf"
             if [ "$platform" = windows ]; then
-              pdftotext "$pdf" - | grep -q 'Windows protected your PC'
-              ! pdftotext "$pdf" - | grep -Eq 'Gatekeeper|Homebrew|xattr'
+              pdftotext "$pdf" - | grep -F 'Windows protected your PC' >/dev/null
+              ! pdftotext "$pdf" - | grep -E 'Gatekeeper|Homebrew|xattr' >/dev/null
             else
-              pdftotext "$pdf" - | grep -q 'sudo xattr -cr'
+              pdftotext "$pdf" - | grep -F 'sudo xattr -cr' >/dev/null
             fi
             pdftoppm -png -r 144 "$pdf" "documentation-preview/${platform}"
             expected_qr="$(zbarimg --raw assets/distribution/donation/vpbank-qr-clean.png assets/distribution/donation/momo-qr.png 2>/dev/null | sort)"
