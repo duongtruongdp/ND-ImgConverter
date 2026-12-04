@@ -195,27 +195,33 @@ jobs:
             unzip -p "release-candidate/$archive" "Installation Guide.pdf" > "$pdf"
             pages="$(pdfinfo "$pdf" | awk '/^Pages:/ {print $2}')"
             test "$pages" -ge 2
-            pdftotext "$pdf" - | grep -F 'TIẾNG VIỆT' >/dev/null
-            pdftotext "$pdf" - | grep -F 'ENGLISH' >/dev/null
-            pdftotext "$pdf" - | grep -F 'ND Image Converter' >/dev/null
-            pdftotext "$pdf" - | grep -F 'SHA256SUMS' >/dev/null
+            text_file="$(mktemp)"
+            pdftotext "$pdf" "$text_file"
+            grep -Fq 'TIẾNG VIỆT' "$text_file"
+            grep -Fq 'ENGLISH' "$text_file"
+            grep -Fq 'ND Image Converter' "$text_file"
+            grep -Fq 'SHA256SUMS' "$text_file"
             grep -a -q 'https://github.com/duongtruongdp/ND-ImgConverter' "$pdf"
             grep -a -q 'https://duongtruongdp.net' "$pdf"
             grep -a -q 'https://www.facebook.com/nhatduong.truongnguyen' "$pdf"
             if [ "$platform" = windows ]; then
-              pdftotext "$pdf" - | grep -F 'Windows protected your PC' >/dev/null
-              ! pdftotext "$pdf" - | grep -E 'Gatekeeper|Homebrew|xattr' >/dev/null
+              grep -Fq 'Windows protected your PC' "$text_file"
+              ! grep -Eq 'Gatekeeper|Homebrew|xattr' "$text_file"
             else
-              pdftotext "$pdf" - | grep -F 'sudo xattr -cr' >/dev/null
+              grep -Fq 'sudo xattr -cr' "$text_file"
             fi
             pdftoppm -png -r 144 "$pdf" "documentation-preview/${platform}"
-            expected_qr="$(zbarimg --raw assets/distribution/donation/vpbank-qr-clean.png assets/distribution/donation/momo-qr.png 2>/dev/null | sort)"
+            expected_qr_file="$(mktemp)"
+            actual_qr_file="$(mktemp)"
+            zbarimg --raw assets/distribution/donation/vpbank-qr-clean.png assets/distribution/donation/momo-qr.png 2>/dev/null | sort > "$expected_qr_file"
             for page in 2 4; do
               preview="documentation-preview/${platform}-${page}.png"
               test -f "$preview"
-              actual_qr="$(zbarimg --raw "$preview" 2>/dev/null | sort)"
-              test "$actual_qr" = "$expected_qr"
+              zbarimg --raw "$preview" 2>/dev/null | sort > "$actual_qr_file"
+              diff -u "$expected_qr_file" "$actual_qr_file"
             done
+            rm -f "$text_file" "$expected_qr_file" "$actual_qr_file"
+            echo "Validated $platform PDF, hyperlinks, text, and QR payloads"
           done
 
       - name: Upload final release-candidate artifacts
