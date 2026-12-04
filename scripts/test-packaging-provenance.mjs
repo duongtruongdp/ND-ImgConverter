@@ -8,11 +8,11 @@ import { spawnSync } from "node:child_process";
 const script = path.join(path.dirname(new URL(import.meta.url).pathname), "resolve-packaging-provenance.mjs");
 const manifest = path.join(path.dirname(script), "release-candidate-artifacts.json");
 const expected = {
-  original_run_id: "47271149480",
-  application_source_sha: "a005997b06a3dcce1376f38999418452fb06f734",
-  arm_artifact_id: "15811668791",
-  intel_artifact_id: "15811794901",
-  windows_artifact_id: "15812046692",
+  original_run_id: "47351841765",
+  application_source_sha: "ba7a151480fd7397816a97354615c01631bc28af",
+  arm_artifact_id: "15853089716",
+  intel_artifact_id: "15853295174",
+  windows_artifact_id: "15852822085",
 };
 
 function run(event, overrides = {}) {

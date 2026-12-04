@@ -1,28 +1,28 @@
 {
-  "originalWorkflowRunId": "47271149480",
-  "applicationSourceSha": "a005997b06a3dcce1376f38999418452fb06f734",
+  "originalWorkflowRunId": "47351841765",
+  "applicationSourceSha": "ba7a151480fd7397816a97354615c01631bc28af",
   "arm64": {
-    "artifactId": "15811668791",
-    "name": "nd-image-converter-aarch64-apple-darwin-a005997b06a3dcce1376f38999418452fb06f734",
+    "artifactId": "15853089716",
+    "name": "nd-image-converter-aarch64-apple-darwin-ba7a151480fd7397816a97354615c01631bc28af",
     "target": "aarch64-apple-darwin",
     "installer": "ND-Image-Converter_0.9.2_macos-arm64.dmg",
-    "bytes": 145409270,
-    "sha256": "b3a3bb49cdc09f04cc12991001d864a53a2af8588116f17e4961f9088f191db0"
+    "bytes": 145601036,
+    "sha256": "429f532d099b7ce014beb31a0e90e9e374a528fd7fc817bbf04024e0a573b6ae"
   },
   "intel": {
-    "artifactId": "15811794901",
-    "name": "nd-image-converter-x86_64-apple-darwin-a005997b06a3dcce1376f38999418452fb06f734",
+    "artifactId": "15853295174",
+    "name": "nd-image-converter-x86_64-apple-darwin-ba7a151480fd7397816a97354615c01631bc28af",
     "target": "x86_64-apple-darwin",
     "installer": "ND-Image-Converter_0.9.2_macos-x64.dmg",
-    "bytes": 161628719,
-    "sha256": "bbcc18e571d24dbaf4ac91d83c05f5a5c5f13060bbfdcbf1021eb220bb3cfba1"
+    "bytes": 162339217,
+    "sha256": "2d4d740a4818784c92adec0b398a7a334dd2296063c21a3278eac03ea26a587d"
   },
   "windows": {
-    "artifactId": "15812046692",
-    "name": "nd-image-converter-x86_64-pc-windows-msvc-a005997b06a3dcce1376f38999418452fb06f734",
+    "artifactId": "15852822085",
+    "name": "nd-image-converter-x86_64-pc-windows-msvc-ba7a151480fd7397816a97354615c01631bc28af",
     "target": "x86_64-pc-windows-msvc",
     "installer": "ND-Image-Converter_0.9.2_windows-x64-setup.exe",
-    "bytes": 158829194,
-    "sha256": "72d154848d92edffea8cdd1efe6b5f1f91ce41a955cfd7e4f39a25f4225c6f9c"
+    "bytes": 159034581,
+    "sha256": "86c4d8665fd7b396e953af66090810d297ed0d5905eb727e9d9ce6b0f7e1eb61"
   }
 }

@@ -22,11 +22,11 @@ def main() -> None:
     for name, expected in package_distribution.ORIGINAL_DONATION_ASSET_HASHES.items():
         assert hashlib.sha256((repo / f"assets/distribution/donation/{name}-qr.png").read_bytes()).hexdigest() == expected
     locked = json.loads((repo / "scripts/release-candidate-artifacts.json").read_text(encoding="utf-8"))
-    assert locked["originalWorkflowRunId"] == "47271149480"
-    assert locked["applicationSourceSha"] == "a005997b06a3dcce1376f38999418452fb06f734"
-    assert locked["arm64"]["artifactId"] == "15811668791"
-    assert locked["intel"]["artifactId"] == "15811794901"
-    assert locked["windows"]["artifactId"] == "15812046692"
+    assert locked["originalWorkflowRunId"] == "47351841765"
+    assert locked["applicationSourceSha"] == "ba7a151480fd7397816a97354615c01631bc28af"
+    assert locked["arm64"]["artifactId"] == "15853089716"
+    assert locked["intel"]["artifactId"] == "15853295174"
+    assert locked["windows"]["artifactId"] == "15852822085"
     specs = package_distribution.PLATFORMS
     with tempfile.TemporaryDirectory(prefix="nd-packaging-test-") as temp:
         root = Path(temp)
