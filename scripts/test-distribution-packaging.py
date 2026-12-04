@@ -17,8 +17,10 @@ SPEC.loader.exec_module(package_distribution)
 def main() -> None:
     repo = Path(__file__).resolve().parents[1]
     package_distribution.verify_document_assets()
-    assert hashlib.sha256((repo / "assets/distribution/donation/vpbank-qr.png").read_bytes()).hexdigest() == package_distribution.DONATION_ASSETS["vpbank"]["sha256"]
+    assert hashlib.sha256((repo / "assets/distribution/donation/vpbank-qr-clean.png").read_bytes()).hexdigest() == package_distribution.DONATION_ASSETS["vpbank"]["sha256"]
     assert hashlib.sha256((repo / "assets/distribution/donation/momo-qr.png").read_bytes()).hexdigest() == package_distribution.DONATION_ASSETS["momo"]["sha256"]
+    for name, expected in package_distribution.ORIGINAL_DONATION_ASSET_HASHES.items():
+        assert hashlib.sha256((repo / f"assets/distribution/donation/{name}-qr.png").read_bytes()).hexdigest() == expected
     locked = json.loads((repo / "scripts/release-candidate-artifacts.json").read_text(encoding="utf-8"))
     assert locked["originalWorkflowRunId"] == "47271149480"
     assert locked["applicationSourceSha"] == "a005997b06a3dcce1376f38999418452fb06f734"

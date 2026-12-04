@@ -13,14 +13,28 @@ from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from reportlab.lib.colors import HexColor, white
+from reportlab.lib.enums import TA_LEFT, TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.utils import ImageReader
-from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas as pdf_canvas
-from reportlab.platypus import Paragraph
+from reportlab.platypus import (
+    BaseDocTemplate,
+    Flowable,
+    Frame,
+    HRFlowable,
+    Image as RLImage,
+    KeepTogether,
+    NextPageTemplate,
+    PageBreak,
+    PageTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 VERSION = "0.9.2"
@@ -53,13 +67,17 @@ PLATFORMS = {
 APP_ICON = REPO / "src-tauri/icons/icon.png"
 DONATION_ASSETS = {
     "vpbank": {
-        "path": REPO / "assets/distribution/donation/vpbank-qr.png",
-        "sha256": "298a074afd8f87575f5fb315e81a7a2e8cb5d2cff218217aa1e28cc16d7faa7d",
+        "path": REPO / "assets/distribution/donation/vpbank-qr-clean.png",
+        "sha256": "5bd4ef6fed0c03acbee5d10b613521fb6ef15c76d3b66980f7bee0ac1be18102",
     },
     "momo": {
         "path": REPO / "assets/distribution/donation/momo-qr.png",
         "sha256": "aa313f45068a5b540630661d212ca556b3648bb207d3ab1f05de343e4cdd4409",
     },
+}
+ORIGINAL_DONATION_ASSET_HASHES = {
+    "vpbank": "298a074afd8f87575f5fb315e81a7a2e8cb5d2cff218217aa1e28cc16d7faa7d",
+    "momo": "aa313f45068a5b540630661d212ca556b3648bb207d3ab1f05de343e4cdd4409",
 }
 
 BLUE = HexColor("#1769aa")
@@ -140,231 +158,306 @@ def choose_bold_font() -> Path:
     return choose_font()
 
 
-def register_document_fonts() -> tuple[str, str]:
+def register_document_fonts() -> tuple[str, str, str]:
     regular = "NDPackagingFont"
     bold = "NDPackagingFont-Bold"
+    symbols = "NDPackagingSymbols"
     pdfmetrics.registerFont(TTFont(regular, str(choose_font())))
     pdfmetrics.registerFont(TTFont(bold, str(choose_bold_font())))
-    return regular, bold
+    symbol_path = Path("/System/Library/Fonts/Apple Symbols.ttf")
+    if symbol_path.is_file():
+        pdfmetrics.registerFont(TTFont(symbols, str(symbol_path)))
+    else:
+        symbols = "Helvetica"
+    return regular, bold, symbols
 
 
 def document_styles(font_name: str, bold_name: str) -> dict[str, ParagraphStyle]:
     styles = getSampleStyleSheet()
     return {
-        "body": ParagraphStyle("NDBody", parent=styles["BodyText"], fontName=font_name, fontSize=9.4, leading=12.5, textColor=TEXT, spaceAfter=0),
-        "small": ParagraphStyle("NDSmall", parent=styles["BodyText"], fontName=font_name, fontSize=8.2, leading=10.5, textColor=MUTED, spaceAfter=0),
-        "bold": ParagraphStyle("NDBold", parent=styles["BodyText"], fontName=bold_name, fontSize=9.4, leading=12.5, textColor=TEXT, spaceAfter=0),
-        "links": ParagraphStyle("NDLinks", parent=styles["BodyText"], fontName=font_name, fontSize=8.6, leading=11, textColor=BLUE, spaceAfter=0),
+        "title": ParagraphStyle("NDGuideTitle", parent=styles["Title"], fontName=bold_name, fontSize=21, leading=26, textColor=TEXT, alignment=TA_LEFT, spaceAfter=6),
+        "section": ParagraphStyle("NDGuideSection", parent=styles["Heading2"], fontName=bold_name, fontSize=14, leading=19, textColor=TEXT, spaceBefore=0, spaceAfter=6),
+        "subsection": ParagraphStyle("NDGuideSubsection", parent=styles["Heading3"], fontName=bold_name, fontSize=11.5, leading=16, textColor=BLUE, spaceBefore=8, spaceAfter=5),
+        "body": ParagraphStyle("NDGuideBody", parent=styles["BodyText"], fontName=font_name, fontSize=10.5, leading=15, textColor=TEXT, spaceBefore=0, spaceAfter=7),
+        "body_compact": ParagraphStyle("NDGuideBodyCompact", parent=styles["BodyText"], fontName=font_name, fontSize=10.5, leading=14, textColor=TEXT, spaceBefore=0, spaceAfter=5),
+        "step": ParagraphStyle("NDGuideStep", parent=styles["BodyText"], fontName=font_name, fontSize=11, leading=16, textColor=TEXT, spaceBefore=0, spaceAfter=0),
+        "metadata": ParagraphStyle("NDGuideMetadata", parent=styles["BodyText"], fontName=font_name, fontSize=9, leading=13, textColor=MUTED, spaceBefore=0, spaceAfter=7),
+        "small": ParagraphStyle("NDGuideSmall", parent=styles["BodyText"], fontName=font_name, fontSize=9.5, leading=13, textColor=MUTED, spaceBefore=0, spaceAfter=6),
+        "command": ParagraphStyle("NDGuideCommand", parent=styles["Code"], fontName="Courier", fontSize=10, leading=15, textColor=TEXT, spaceBefore=0, spaceAfter=0),
+        "provider": ParagraphStyle("NDGuideProvider", parent=styles["BodyText"], fontName=bold_name, fontSize=11, leading=15, textColor=TEXT, spaceBefore=0, spaceAfter=4),
+        "payment": ParagraphStyle("NDGuidePayment", parent=styles["BodyText"], fontName=font_name, fontSize=10, leading=14, textColor=TEXT, spaceBefore=0, spaceAfter=2),
+        "support_heading": ParagraphStyle("NDGuideSupportHeading", parent=styles["Heading2"], fontName=bold_name, fontSize=14, leading=19, textColor=TEXT, spaceBefore=0, spaceAfter=6),
+        "link": ParagraphStyle("NDGuideLink", parent=styles["BodyText"], fontName=font_name, fontSize=9.5, leading=13, textColor=BLUE, spaceBefore=0, spaceAfter=0),
+        "caption": ParagraphStyle("NDGuideCaption", parent=styles["BodyText"], fontName=font_name, fontSize=9.5, leading=13, textColor=MUTED, alignment=TA_CENTER, spaceBefore=0, spaceAfter=0),
     }
 
 
-def draw_paragraph(c: pdf_canvas.Canvas, text: str, x: float, top: float, width: float, style: ParagraphStyle) -> float:
-    paragraph = Paragraph(text, style)
-    _, height = paragraph.wrap(width, PAGE_HEIGHT)
-    paragraph.drawOn(c, x, top - height)
-    return top - height
+def platform_display_label(spec: dict) -> str:
+    if spec["target"] == "aarch64-apple-darwin":
+        return "macOS — Apple Silicon (M-series)"
+    if spec["target"] == "x86_64-apple-darwin":
+        return "macOS — Intel"
+    return "Windows — 64-bit"
 
 
 def draw_header(c: pdf_canvas.Canvas, spec: dict, page_language: str, font_name: str, bold_name: str) -> None:
-    icon_size = 52
-    c.drawImage(ImageReader(str(APP_ICON)), 42, PAGE_HEIGHT - 83, icon_size, icon_size, preserveAspectRatio=True, mask="auto")
+    icon_size = 56
+    c.drawImage(ImageReader(str(APP_ICON)), 36, PAGE_HEIGHT - 88, icon_size, icon_size, preserveAspectRatio=True, mask="auto")
     c.setFillColor(TEXT)
-    c.setFont(bold_name, 20)
-    c.drawString(108, PAGE_HEIGHT - 48, "ND Image Converter")
+    c.setFont(bold_name, 23)
+    c.drawString(108, PAGE_HEIGHT - 47, "ND Image Converter")
     c.setFillColor(MUTED)
-    c.setFont(font_name, 10.5)
-    c.drawString(108, PAGE_HEIGHT - 66, f"v{VERSION} · {spec['label']} ({spec['architecture']})")
+    c.setFont(font_name, 11)
+    c.drawString(108, PAGE_HEIGHT - 68, f"v{VERSION} · {platform_display_label(spec)}")
     c.setStrokeColor(LINE)
-    c.setLineWidth(1)
-    c.line(42, PAGE_HEIGHT - 99, PAGE_WIDTH - 42, PAGE_HEIGHT - 99)
+    c.setLineWidth(0.9)
+    c.line(36, PAGE_HEIGHT - 100, PAGE_WIDTH - 36, PAGE_HEIGHT - 100)
     c.setFillColor(BLUE)
-    c.setFont(bold_name, 8.5)
-    c.drawRightString(PAGE_WIDTH - 42, PAGE_HEIGHT - 48, page_language)
-
-
-def draw_section_heading(c: pdf_canvas.Canvas, text: str, x: float, y: float, font_name: str, bold_name: str, size: float = 15) -> float:
-    c.setFillColor(TEXT)
-    c.setFont(bold_name, size)
-    c.drawString(x, y, text)
-    return y - size - 8
-
-
-def draw_step(c: pdf_canvas.Canvas, number: int, text: str, x: float, y: float, font_name: str, bold_name: str) -> None:
-    c.setFillColor(BLUE)
-    c.circle(x + 9, y + 4, 9, fill=1, stroke=0)
-    c.setFillColor(white)
     c.setFont(bold_name, 9)
-    c.drawCentredString(x + 9, y + 1, str(number))
-    c.setFillColor(TEXT)
-    c.setFont(font_name, 10.6)
-    c.drawString(x + 30, y, text)
+    c.drawRightString(PAGE_WIDTH - 36, PAGE_HEIGHT - 47, page_language)
 
 
-def draw_command_block(c: pdf_canvas.Canvas, command: str, x: float, top: float, width: float, font_name: str) -> float:
-    height = 27
-    c.setFillColor(LIGHT)
-    c.roundRect(x, top - height, width, height, 5, fill=1, stroke=0)
-    c.setFillColor(TEXT)
-    c.setFont("Courier", 9)
-    c.drawString(x + 11, top - 17, command)
-    return top - height
-
-
-def draw_support(c: pdf_canvas.Canvas, language: str, top: float, x: float, width: float, font_name: str, bold_name: str, styles: dict[str, ParagraphStyle]) -> None:
+def draw_footer(c: pdf_canvas.Canvas, page_number: int, total_pages: int, font_name: str) -> None:
     c.setStrokeColor(LINE)
-    c.line(x, top, x + width, top)
-    c.setFillColor(TEXT)
-    c.setFont(bold_name, 13,)
-    c.drawString(x, top - 18, "Hỗ trợ & góp ý" if language == "vi" else "Support & Feedback")
-    message = (
-        "Nếu bạn gặp lỗi trong quá trình cài đặt hoặc có bất kỳ góp ý nào cho ND Image Converter, cứ inbox cho mình nhé!<br/>Cảm ơn mọi người đã sử dụng."
-        if language == "vi"
-        else "If you encounter any installation issues or have feedback about ND Image Converter, feel free to send me a message!<br/>Thank you for using the app."
-    )
-    draw_paragraph(c, message, x, top - 35, width, styles["body"])
-    c.setFillColor(TEXT)
-    c.setFont(bold_name, 9.4)
-    c.drawString(x, top - 82, ("Tác giả: Trương Nguyễn Nhật Dương" if language == "vi" else "Author: Trương Nguyễn Nhật Dương"))
-    labels = ("Website", "Mã nguồn", "Facebook") if language == "vi" else ("Website", "Source Code", "Facebook")
+    c.setLineWidth(0.8)
+    c.line(36, 24, PAGE_WIDTH - 36, 24)
+    c.setFillColor(MUTED)
+    c.setFont(font_name, 8.5)
+    c.drawString(36, 10, "Free & Open Source · GPL-3.0")
+    c.drawRightString(PAGE_WIDTH - 36, 10, f"{page_number:02d} / {total_pages:02d}")
+
+
+class NumberedCanvas(pdf_canvas.Canvas):
+    def __init__(self, *args, font_name: str, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.font_name = font_name
+        self._saved_page_states: list[dict] = []
+
+    def showPage(self) -> None:
+        self._saved_page_states.append(dict(self.__dict__))
+        self._startPage()
+
+    def save(self) -> None:
+        total_pages = len(self._saved_page_states)
+        for state in self._saved_page_states:
+            self.__dict__.update(state)
+            draw_footer(self, self._pageNumber, total_pages, self.font_name)
+            super().showPage()
+        super().save()
+
+
+class GuideDocTemplate(BaseDocTemplate):
+    def __init__(self, path: Path, spec: dict, font_name: str, bold_name: str):
+        frame = Frame(36, 42, PAGE_WIDTH - 72, PAGE_HEIGHT - 42 - 112, id="guide", leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
+        super().__init__(str(path), pagesize=A4, leftMargin=36, rightMargin=36, topMargin=112, bottomMargin=42)
+        self.spec = spec
+        self.font_name = font_name
+        self.bold_name = bold_name
+        self.addPageTemplates([
+            PageTemplate(id="vi", frames=[frame], onPage=self._draw_vi_header),
+            PageTemplate(id="en", frames=[frame], onPage=self._draw_en_header),
+        ])
+
+    def _draw_vi_header(self, c: pdf_canvas.Canvas, doc) -> None:
+        draw_header(c, self.spec, "TIẾNG VIỆT", self.font_name, self.bold_name)
+
+    def _draw_en_header(self, c: pdf_canvas.Canvas, doc) -> None:
+        draw_header(c, self.spec, "ENGLISH", self.font_name, self.bold_name)
+
+
+class StepMarker(Flowable):
+    def __init__(self, number: int):
+        super().__init__()
+        self.number = number
+        self.width = 20
+        self.height = 20
+
+    def wrap(self, avail_width: float, avail_height: float) -> tuple[float, float]:
+        return self.width, self.height
+
+    def draw(self) -> None:
+        self.canv.setFillColor(BLUE)
+        self.canv.circle(10, 10, 9, fill=1, stroke=0)
+        self.canv.setFillColor(white)
+        self.canv.setFont("Helvetica-Bold", 9)
+        self.canv.drawCentredString(10, 7, str(self.number))
+
+
+class CommandBlock(Flowable):
+    def __init__(self, command: str):
+        super().__init__()
+        self.command = command
+        self.height = 38
+
+    def wrap(self, avail_width: float, avail_height: float) -> tuple[float, float]:
+        self.width = avail_width
+        return avail_width, self.height
+
+    def draw(self) -> None:
+        self.canv.setFillColor(LIGHT)
+        self.canv.roundRect(0, 0, self.width, self.height, 5, fill=1, stroke=0)
+        self.canv.setFillColor(TEXT)
+        self.canv.setFont("Courier", 10)
+        self.canv.drawString(12, 13, self.command)
+
+
+def major_heading(text: str, styles: dict[str, ParagraphStyle]) -> list[Flowable]:
+    return [HRFlowable(width="100%", thickness=0.8, color=LINE, spaceBefore=5, spaceAfter=10), Paragraph(text, styles["section"]), Spacer(1, 2)]
+
+
+def step_table(number: int, text: str, styles: dict[str, ParagraphStyle], width: float) -> Table:
+    table = Table([[StepMarker(number), Paragraph(text, styles["step"])]], colWidths=[26, width - 26], hAlign="LEFT")
+    table.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+    ]))
+    return table
+
+
+def plain_step(number: int, text: str, styles: dict[str, ParagraphStyle]) -> Paragraph:
+    return Paragraph(f"{number}. {text}", styles["body_compact"])
+
+
+def support_story(language: str, styles: dict[str, ParagraphStyle], width: float) -> list[Flowable]:
+    vietnamese = language == "vi"
+    heading = "Hỗ trợ & góp ý" if vietnamese else "Support & Feedback"
+    message = "Nếu bạn gặp lỗi trong quá trình cài đặt hoặc có bất kỳ góp ý nào cho ND Image Converter, cứ inbox cho mình nhé!" if vietnamese else "If you encounter any installation issues or have feedback about ND Image Converter, feel free to send me a message!"
+    thanks = "Cảm ơn mọi người đã sử dụng." if vietnamese else "Thank you for using the app."
+    labels = ("Website", "Mã nguồn", "Facebook") if vietnamese else ("Website", "Source Code", "Facebook")
     urls = ("https://duongtruongdp.net", "https://github.com/duongtruongdp/ND-ImgConverter", "https://www.facebook.com/nhatduong.truongnguyen")
-    cursor = x
-    c.setFont(font_name, 8.6)
-    for index, (label, url) in enumerate(zip(labels, urls)):
-        c.setFillColor(BLUE)
-        c.drawString(cursor, top - 101, label)
-        label_width = pdfmetrics.stringWidth(label, font_name, 8.6)
-        c.linkURL(url, (cursor, top - 103, cursor + label_width, top - 91), relative=0)
-        cursor += label_width + 10
-        if index < 2:
-            c.setFillColor(MUTED)
-            c.drawString(cursor - 5, top - 101, "·")
+    links = "  ·  ".join(f'<link href="{url}" color="#1769aa"><u>{label}</u></link>' for label, url in zip(labels, urls))
+    return major_heading(heading, styles) + [
+        Paragraph(message, styles["body_compact"]),
+        Paragraph(thanks, styles["body_compact"]),
+        Paragraph(("<b>Tác giả:</b> Trương Nguyễn Nhật Dương" if vietnamese else "<b>Author:</b> Trương Nguyễn Nhật Dương"), styles["body_compact"]),
+        Paragraph(links, styles["link"]),
+        Spacer(1, 8),
+    ]
 
 
-def draw_donation(c: pdf_canvas.Canvas, language: str, top: float, x: float, width: float, font_name: str, bold_name: str, styles: dict[str, ParagraphStyle]) -> None:
-    c.setStrokeColor(LINE)
-    c.line(x, top, x + width, top)
-    title = "Ủng hộ tác giả" if language == "vi" else "Support My Work"
-    message = (
-        "ND Image Converter là ứng dụng miễn phí và mã nguồn mở. Nếu ứng dụng hữu ích với bạn, bạn có thể ủng hộ mình để tiếp tục cải thiện ứng dụng."
-        if language == "vi"
-        else "ND Image Converter is free and open-source software. If you find it useful, consider supporting my work to help me improve the app."
-    )
-    c.setFillColor(TEXT)
-    c.setFont(bold_name, 13)
-    c.drawString(x, top - 18, title)
-    draw_paragraph(c, message, x, top - 34, width, styles["small"])
-    reminder = "Hoàn toàn tự nguyện. Ứng dụng luôn miễn phí." if language == "vi" else "Completely voluntary. The app is always free."
-    c.setFillColor(MUTED)
-    c.setFont(font_name, 7.8)
-    c.drawCentredString(PAGE_WIDTH / 2, top - 54, reminder)
-    qr_size = 88
-    qr_bottom = top - 145
-    columns = ((x + width * 0.25, "VPBank", "STK: 155917962"), (x + width * 0.75, "MoMo", "0934121362"))
-    for center, bank, account in columns:
-        qr_path = DONATION_ASSETS[bank.lower()]["path"]
-        c.drawImage(ImageReader(str(qr_path)), center - qr_size / 2, qr_bottom, qr_size, qr_size, preserveAspectRatio=True, mask="auto")
-        c.setFillColor(TEXT)
-        c.setFont(bold_name, 9.2)
-        c.drawCentredString(center, qr_bottom - 11, bank)
-        c.setFont(font_name, 7.3)
-        c.drawCentredString(center, qr_bottom - 22, account)
-        c.drawCentredString(center, qr_bottom - 32, "TRUONG NGUYEN NHAT DUONG")
-    c.setFillColor(MUTED)
-    c.setFont(font_name, 7.3)
-    c.drawCentredString(PAGE_WIDTH / 2, top - 184, "Vui lòng kiểm tra đúng tên người nhận trước khi chuyển khoản." if language == "vi" else "Please confirm the recipient name before transferring.")
+def donation_group(provider: str, detail_lines: list[str], styles: dict[str, ParagraphStyle], width: float) -> Table:
+    qr = RLImage(str(DONATION_ASSETS[provider.lower()]["path"]), width=112, height=112)
+    details = [Paragraph(provider, styles["provider"])]
+    details.extend(Paragraph(line, styles["payment"]) for line in detail_lines)
+    details_table = Table([[item] for item in details], colWidths=[width - 122], hAlign="LEFT")
+    details_table.setStyle(TableStyle([
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    group = Table([[qr, details_table]], colWidths=[116, width - 116], hAlign="LEFT")
+    group.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ]))
+    return group
 
 
-def draw_footer(c: pdf_canvas.Canvas, page_number: int, font_name: str) -> None:
-    c.setStrokeColor(LINE)
-    c.line(42, 20, PAGE_WIDTH - 42, 20)
-    c.setFillColor(MUTED)
-    c.setFont(font_name, 8)
-    c.drawString(42, 8, "Free & Open Source · GPL-3.0")
-    c.drawRightString(PAGE_WIDTH - 42, 8, f"{page_number:02d} / 02")
+def donation_story(language: str, styles: dict[str, ParagraphStyle], width: float) -> list[Flowable]:
+    vietnamese = language == "vi"
+    heading = "Ủng hộ tác giả" if vietnamese else "Support My Work"
+    intro = "ND Image Converter là ứng dụng miễn phí và mã nguồn mở. Nếu ứng dụng hữu ích với bạn, bạn có thể ủng hộ mình để tiếp tục cải thiện ứng dụng và phát triển thêm những dự án thú vị khác." if vietnamese else "ND Image Converter is free and open-source software. If you find it useful, consider supporting my work to help me improve the app and develop more exciting projects."
+    appreciation = "Mọi sự đóng góp đều được trân trọng. Cảm ơn bạn đã đồng hành!" if vietnamese else "Every contribution is appreciated. Thank you for your support!"
+    reminder = "Vui lòng kiểm tra đúng tên người nhận trước khi chuyển khoản." if vietnamese else "Please confirm the recipient name before transferring."
+    caption = "Hoàn toàn tự nguyện. Ứng dụng luôn miễn phí." if vietnamese else "Completely voluntary. The app is always free."
+    half_width = (width - 16) / 2
+    groups = Table([[
+        donation_group("VPBank", [("Số tài khoản: 155917962" if vietnamese else "Account number: 155917962"), ("Người nhận: TRUONG NGUYEN NHAT DUONG" if vietnamese else "Recipient: TRUONG NGUYEN NHAT DUONG")], styles, half_width),
+        donation_group("MoMo", [("Số điện thoại: 0934121362" if vietnamese else "Phone number: 0934121362"), ("Người nhận: TRUONG NGUYEN NHAT DUONG" if vietnamese else "Recipient: TRUONG NGUYEN NHAT DUONG")], styles, half_width),
+    ]], colWidths=[half_width, half_width], hAlign="LEFT")
+    groups.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ]))
+    return major_heading(heading, styles) + [
+        Paragraph(intro, styles["body_compact"]),
+        Paragraph(appreciation, styles["body_compact"]),
+        Spacer(1, 6),
+        groups,
+        Spacer(1, 8),
+        Paragraph(reminder, styles["caption"]),
+        Paragraph(caption, styles["caption"]),
+    ]
 
 
-def draw_platform_content(c: pdf_canvas.Canvas, spec: dict, language: str, installer: str, font_name: str, bold_name: str, styles: dict[str, ParagraphStyle]) -> None:
+def language_story(spec: dict, language: str, installer: str, styles: dict[str, ParagraphStyle], width: float, symbols: str) -> list[Flowable]:
     vietnamese = language == "vi"
     windows = spec["target"] == "x86_64-pc-windows-msvc"
-    draw_header(c, spec, "TIẾNG VIỆT" if vietnamese else "ENGLISH", font_name, bold_name)
-    y = PAGE_HEIGHT - 126
-    y = draw_section_heading(c, "Hướng dẫn cài đặt" if vietnamese else "Quick Start Guide", 42, y, font_name, bold_name, 19)
-    c.setFillColor(MUTED)
-    c.setFont(font_name, 8.3)
-    c.drawString(42, y + 2, f"{'File cài đặt' if vietnamese else 'Installer'}: {installer}")
-    y -= 17
-    steps = (
-        (["Mở file cài đặt .exe vừa tải về.", "Làm theo các bước hướng dẫn trên màn hình.", "Mở ND Image Converter từ Desktop hoặc Start Menu."] if windows else ["Mở file .dmg vừa tải về.", "Kéo ND Image Converter vào thư mục Applications.", "Mở ND Image Converter từ thư mục Applications."])
-        if vietnamese
-        else (["Open the downloaded .exe installer.", "Follow the steps shown on screen.", "Open ND Image Converter from the Desktop or Start Menu."] if windows else ["Open the downloaded .dmg file.", "Drag ND Image Converter to the Applications folder.", "Open ND Image Converter from Applications."])
+    story: list[Flowable] = [
+        Paragraph("Hướng dẫn cài đặt" if vietnamese else "Quick Start Guide", styles["title"]),
+        Paragraph(f"{'File cài đặt' if vietnamese else 'Installer'}: {installer}", styles["metadata"]),
+    ]
+    install_steps = (
+        (["Mở file cài đặt .exe vừa tải về.", "Làm theo các bước hướng dẫn trên màn hình để hoàn tất quá trình cài đặt.", "Mở ND Image Converter từ Desktop hoặc Start Menu."] if vietnamese else ["Open the downloaded .exe installer.", "Follow the steps shown on screen to complete the installation.", "Open ND Image Converter from the Desktop or Start Menu."])
+        if windows
+        else (["Mở file .dmg vừa tải về.", "Kéo ND Image Converter vào thư mục Applications.", "Mở ND Image Converter từ thư mục Applications."] if vietnamese else ["Open the downloaded .dmg file.", "Drag ND Image Converter to the Applications folder.", "Open ND Image Converter from Applications."])
     )
-    for number, step in enumerate(steps, 1):
-        draw_step(c, number, step, 48, y, font_name, bold_name)
-        y -= 25
+    story.extend(step_table(index, text, styles, width) for index, text in enumerate(install_steps, 1))
 
-    y -= 7
     if windows:
-        y = draw_section_heading(c, "Nếu Windows hiển thị cảnh báo" if vietnamese else "If Windows shows a warning", 42, y, font_name, bold_name, 13.5)
-        warning = 'Windows có thể hiển thị thông báo "Windows protected your PC".' if vietnamese else 'Windows may display “Windows protected your PC”.'
-        y = draw_paragraph(c, warning, 42, y, PAGE_WIDTH - 84, styles["body"]) - 10
-        c.setFillColor(BLUE)
-        c.roundRect(42, y - 52, PAGE_WIDTH - 84, 52, 6, fill=1, stroke=0)
-        c.setFillColor(white)
-        c.setFont(bold_name, 11.5)
-        c.drawString(58, y - 20, "Windows protected your PC")
-        c.setFont(bold_name, 9.6)
-        c.drawString(58, y - 38, "More info" if not vietnamese else "More info")
-        c.setFillColor(BLUE)
-        c.roundRect(145, y - 45, 83, 22, 4, fill=0, stroke=0)
-        c.setFillColor(white)
-        c.setFont(bold_name, 9.2)
-        c.drawString(157, y - 38, "Run anyway")
-        y -= 67
-        text = (
-            "Nếu đã tải từ trang GitHub chính thức và xác minh file: nhấn More info, rồi Run anyway. Nếu Windows yêu cầu quyền cài đặt, chọn Yes. Không cần tắt Windows Defender hoặc SmartScreen trên toàn hệ thống."
-            if vietnamese
-            else "After downloading from the official GitHub page and verifying the file, select More info, then Run anyway. If Windows requests permission, select Yes. Do not disable Windows Defender or SmartScreen globally."
-        )
-        draw_paragraph(c, text, 42, y, PAGE_WIDTH - 84, styles["body"])
-    else:
-        y = draw_section_heading(c, "Nếu macOS không cho phép mở ứng dụng" if vietnamese else "If macOS does not allow the app to open", 42, y, font_name, bold_name, 12.5)
-        intro = (
-            'Do ứng dụng chưa được Apple notarize, macOS có thể hiển thị cảnh báo khi mở lần đầu. Chỉ tiếp tục nếu bạn đã tải từ <link href="https://github.com/duongtruongdp/ND-ImgConverter/releases" color="#1769aa"><u>trang GitHub chính thức</u></link> và kiểm tra checksum trong SHA256SUMS đi kèm.'
-            if vietnamese
-            else 'Because this app is not Apple-notarized, macOS may show a warning on first launch. Continue only after downloading from the <link href="https://github.com/duongtruongdp/ND-ImgConverter/releases" color="#1769aa"><u>official GitHub release page</u></link> and checking the included SHA256SUMS.'
-        )
-        y = draw_paragraph(c, intro, 42, y, PAGE_WIDTH - 84, styles["small"]) - 9
-        c.setFillColor(TEXT)
-        c.setFont(bold_name, 10.1)
-        c.drawString(42, y, "Cách 1 — Không cần Terminal" if vietnamese else "Method 1 — No Terminal")
-        y -= 14
-        system_steps = (
-            ["Mở System Settings (Cài đặt hệ thống).", "Chọn Privacy & Security (Quyền riêng tư & Bảo mật).", "Cuộn xuống phần Security.", "Nhấn Open Anyway.", "Xác nhận mở ứng dụng."]
-            if vietnamese
-            else ["Open System Settings.", "Select Privacy & Security.", "Scroll to the Security section.", "Select Open Anyway.", "Confirm that you want to open the app."]
-        )
-        for index, step in enumerate(system_steps, 1):
-            c.setFillColor(TEXT)
-            c.setFont(font_name, 8.3)
-            c.drawString(50, y, f"{index}. {step}")
-            y -= 9
-        c.setFillColor(TEXT)
-        c.setFont(bold_name, 10.1)
-        c.drawString(42, y - 2, "Cách 2 — Sử dụng Terminal" if vietnamese else "Method 2 — Terminal")
-        y -= 16
-        terminal_text = "Nếu cách trên không thành công:" if vietnamese else "If the steps above do not work:"
-        y = draw_paragraph(c, terminal_text, 42, y, PAGE_WIDTH - 84, styles["small"]) - 4
-        command = 'sudo xattr -cr "/Applications/ND Image Converter.app"'
-        y = draw_command_block(c, command, 42, y, PAGE_WIDTH - 84, font_name) - 4
-        note = (
-            "Nhập mật khẩu đăng nhập nếu được yêu cầu; Terminal sẽ không hiển thị ký tự. Chỉ dùng lệnh này với ứng dụng chính thức đã xác minh."
-            if vietnamese
-            else "Enter your login password if asked; Terminal will not display the characters. Use this command only with the verified official app."
-        )
-        draw_paragraph(c, note, 42, y, PAGE_WIDTH - 84, styles["small"])
+        story.extend(major_heading("Nếu Windows hiển thị cảnh báo" if vietnamese else "If Windows shows a warning", styles))
+        story.append(Paragraph('Windows có thể hiển thị thông báo "Windows protected your PC".' if vietnamese else 'Windows may display “Windows protected your PC”.', styles["body_compact"]))
+        warning_text = "<b>Windows protected your PC</b><br/><font color='#4b6380'>Chỉ tiếp tục với bộ cài chính thức đã xác minh.</font>" if vietnamese else "<b>Windows protected your PC</b><br/><font color='#4b6380'>Continue only with the verified official installer.</font>"
+        warning = Table([[Paragraph(warning_text, styles["body_compact"])]], colWidths=[width], hAlign="LEFT")
+        warning.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), HexColor("#eef5fb")),
+            ("LINEBEFORE", (0, 0), (0, -1), 3, BLUE),
+            ("LEFTPADDING", (0, 0), (-1, -1), 14),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+            ("TOPPADDING", (0, 0), (-1, -1), 9),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ]))
+        story.extend([warning, Spacer(1, 8)])
+        action_steps = (["Nhấn More info.", "Nhấn Run anyway.", "Tiếp tục quá trình cài đặt."] if vietnamese else ["Select More info.", "Select Run anyway.", "Continue the installation."])
+        story.extend(plain_step(index, text, styles) for index, text in enumerate(action_steps, 1))
+        story.append(Paragraph(("Nếu Windows yêu cầu xác nhận quyền cài đặt, chọn Yes để tiếp tục. Không cần tắt Windows Defender hoặc SmartScreen trên toàn hệ thống. Chỉ thực hiện các bước này với bộ cài chính thức đã xác minh; không vượt qua cảnh báo về phần mềm độc hại hoặc chính sách bảo mật do tổ chức quản lý." if vietnamese else "If Windows requests installation permission, select Yes. Do not disable Windows Defender or SmartScreen globally. Use these steps only with the verified official installer; do not override malware warnings or organization-managed security policies."), styles["body"]))
+        story.append(PageBreak())
+        story.append(KeepTogether(support_story(language, styles, width) + donation_story(language, styles, width)))
+        return story
 
-    draw_support(c, language, 345, 42, PAGE_WIDTH - 84, font_name, bold_name, styles)
-    draw_donation(c, language, 225, 42, PAGE_WIDTH - 84, font_name, bold_name, styles)
+    story.extend(major_heading("Nếu macOS không cho phép mở ứng dụng" if vietnamese else "If macOS does not allow the app to open", styles))
+    story.append(Paragraph(("Ứng dụng chưa được Apple notarize nên macOS có thể hiển thị cảnh báo khi mở lần đầu. Chỉ tiếp tục nếu bạn đã tải bộ cài từ <link href='https://github.com/duongtruongdp/ND-ImgConverter/releases' color='#1769aa'><u>trang GitHub Releases chính thức</u></link> và kiểm tra SHA256SUMS, một tệp phát hành riêng không nằm trong file ZIP." if vietnamese else "This app is not Apple-notarized, so macOS may show a warning on first launch. Continue only after downloading the installer from the <link href='https://github.com/duongtruongdp/ND-ImgConverter/releases' color='#1769aa'><u>official GitHub Releases page</u></link> and checking SHA256SUMS, a separate release asset that is not inside the distribution ZIP."), styles["body"]))
+    story.append(Paragraph("Cách 1 — Không cần Terminal" if vietnamese else "Method 1 — No Terminal", styles["subsection"]))
+    system_steps = (["Mở System Settings (Cài đặt hệ thống).", "Chọn Privacy & Security (Quyền riêng tư & Bảo mật).", "Cuộn xuống phần Security.", "Nhấn Open Anyway.", "Xác nhận mở ứng dụng."] if vietnamese else ["Open System Settings.", "Select Privacy & Security.", "Scroll to the Security section.", "Select Open Anyway.", "Confirm that you want to open the app."])
+    story.extend(plain_step(index, text, styles) for index, text in enumerate(system_steps, 1))
+    story.append(Paragraph(("Trên một số phiên bản macOS cũ, bạn cũng có thể nhấn chuột phải vào ứng dụng trong Applications, chọn Open và xác nhận. Cách này không có trên mọi phiên bản macOS." if vietnamese else "On some older macOS versions, you can also right-click the app in Applications, choose Open, and confirm. This option is not available on every macOS version."), styles["body"]))
+    story.append(Paragraph("Cách 2 — Sử dụng Terminal" if vietnamese else "Method 2 — Terminal", styles["subsection"]))
+    story.append(Paragraph("Nếu cách trên không thành công:" if vietnamese else "If the steps above do not work:", styles["body_compact"]))
+    terminal_steps = ([f"Nhấn Command (<font name='{symbols}'>⌘</font>) + Space.", "Gõ Terminal và mở ứng dụng.", "Copy nguyên dòng lệnh bên dưới, dán vào Terminal và nhấn Return."] if vietnamese else [f"Press Command (<font name='{symbols}'>⌘</font>) + Space.", "Type Terminal and open the app.", "Copy the command below, paste it into Terminal, and press Return."])
+    story.extend(plain_step(index, text, styles) for index, text in enumerate(terminal_steps, 1))
+    story.extend([
+        Spacer(1, 3),
+        CommandBlock('sudo xattr -cr "/Applications/ND Image Converter.app"'),
+        Spacer(1, 7),
+        Paragraph(("4. Nhập mật khẩu đăng nhập máy Mac nếu được yêu cầu. 5. Mở lại ND Image Converter." if vietnamese else "4. Enter your Mac login password if asked. 5. Open ND Image Converter again."), styles["body_compact"]),
+        Paragraph(("Khi nhập mật khẩu, Terminal sẽ không hiển thị ký tự. Đây là hiện tượng bình thường. Lệnh trên chỉ xóa các thuộc tính mở rộng của ứng dụng được chỉ định, bao gồm quarantine. Chỉ sử dụng với ứng dụng chính thức đã xác minh tại đường dẫn nêu trên. Không dùng lệnh này để bỏ qua cảnh báo về phần mềm độc hại hoặc tệp tải về bị hỏng." if vietnamese else "When entering your password, Terminal will not display the characters. This is normal. The command removes extended attributes, including quarantine, only from the specified app. Use it only with the verified official app at the path shown above. Do not use it to bypass malware warnings or damaged downloads."), styles["body"]),
+        PageBreak(),
+    ])
+    story.append(KeepTogether(support_story(language, styles, width) + donation_story(language, styles, width)))
+    return story
+
+
+def generate_pdf(path: Path, spec: dict, installer: str) -> None:
+    verify_document_assets()
+    font_name, bold_name, symbols = register_document_fonts()
+    styles = document_styles(font_name, bold_name)
+    doc = GuideDocTemplate(path, spec, font_name, bold_name)
+    width = PAGE_WIDTH - 72
+    story = language_story(spec, "vi", installer, styles, width, symbols)
+    story.extend([NextPageTemplate("en"), PageBreak()])
+    story.extend(language_story(spec, "en", installer, styles, width, symbols))
+    doc.build(story, canvasmaker=lambda *args, **kwargs: NumberedCanvas(*args, font_name=font_name, **kwargs))
 
 
 def verify_document_assets() -> None:
@@ -377,18 +470,11 @@ def verify_document_assets() -> None:
         actual = sha256(path)
         if actual != entry["sha256"]:
             raise RuntimeError(f"Donation asset changed: {name} ({actual})")
-
-
-def generate_pdf(path: Path, spec: dict, installer: str) -> None:
-    verify_document_assets()
-    font_name, bold_name = register_document_fonts()
-    styles = document_styles(font_name, bold_name)
-    c = pdf_canvas.Canvas(str(path), pagesize=A4)
-    for page_number, language in enumerate(("vi", "en"), 1):
-        draw_platform_content(c, spec, language, installer, font_name, bold_name, styles)
-        draw_footer(c, page_number, font_name)
-        c.showPage()
-    c.save()
+    original_dir = REPO / "assets/distribution/donation"
+    for name, expected in ORIGINAL_DONATION_ASSET_HASHES.items():
+        original = original_dir / f"{name}-qr.png"
+        if not original.is_file() or sha256(original) != expected:
+            raise RuntimeError(f"Original donation asset changed or missing: {original}")
 
 
 def generate_license(path: Path) -> None:

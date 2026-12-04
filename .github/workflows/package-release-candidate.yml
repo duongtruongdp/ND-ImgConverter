@@ -95,6 +95,7 @@ jobs:
           scripts/test-packaging-provenance.mjs
           assets/distribution/donation/momo-qr.png
           assets/distribution/donation/vpbank-qr.png
+          assets/distribution/donation/vpbank-qr-clean.png
           EOF
           )
           while IFS= read -r changed_file; do
@@ -116,6 +117,15 @@ jobs:
 
       - name: Install packaging-only dependencies
         run: python -m pip install --requirement scripts/packaging-requirements.txt
+
+      - name: Install PDF and QR validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils zbar-tools
+          command -v pdfinfo
+          command -v pdftotext
+          command -v pdftoppm
+          command -v zbarimg
 
       - name: Download verified ARM64 installer artifact
         uses: actions/download-artifact@v4
@@ -183,12 +193,12 @@ jobs:
             archive="$2"
             pdf="documentation-preview/${platform}-Installation-Guide.pdf"
             unzip -p "release-candidate/$archive" "Installation Guide.pdf" > "$pdf"
-            test "$(pdfinfo "$pdf" | awk '/^Pages:/ {print $2}')" -eq 2
+            pages="$(pdfinfo "$pdf" | awk '/^Pages:/ {print $2}')"
+            test "$pages" -ge 2
             pdftotext "$pdf" - | grep -q 'TIẾNG VIỆT'
             pdftotext "$pdf" - | grep -q 'ENGLISH'
             pdftotext "$pdf" - | grep -q 'ND Image Converter'
             pdftotext "$pdf" - | grep -q 'SHA256SUMS'
-            pdftotext "$pdf" - | grep -Fq 'sudo xattr -cr "/Applications/ND Image Converter.app"' || true
             grep -a -q 'https://github.com/duongtruongdp/ND-ImgConverter' "$pdf"
             grep -a -q 'https://duongtruongdp.net' "$pdf"
             grep -a -q 'https://www.facebook.com/nhatduong.truongnguyen' "$pdf"
@@ -199,6 +209,13 @@ jobs:
               pdftotext "$pdf" - | grep -q 'sudo xattr -cr'
             fi
             pdftoppm -png -r 144 "$pdf" "documentation-preview/${platform}"
+            expected_qr="$(zbarimg --raw assets/distribution/donation/vpbank-qr-clean.png assets/distribution/donation/momo-qr.png 2>/dev/null | sort)"
+            for page in 2 4; do
+              preview="documentation-preview/${platform}-${page}.png"
+              test -f "$preview"
+              actual_qr="$(zbarimg --raw "$preview" 2>/dev/null | sort)"
+              test "$actual_qr" = "$expected_qr"
+            done
           done
 
       - name: Upload final release-candidate artifacts
