@@ -97,6 +97,70 @@ jobs:
       - run: npm ci
       - run: node scripts/prepare-release-runtime.mjs
         env: { ND_RUNTIME_TARGET: x86_64-pc-windows-msvc }
+      - name: Verify all runtime source approvals
+        shell: bash
+        env:
+          ND_RUNTIME_TARGET: x86_64-pc-windows-msvc
+        run: node scripts/verify-release-sources.mjs
+      - name: Bundle yt-dlp downloader
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src-tauri/binaries
+          YTDLP_VERSION="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].ytDlp.version")"
+          YTDLP_URL="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].ytDlp.url")"
+          YTDLP_SHA="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].ytDlp.sha256")"
+          curl -L --fail --retry 3 -o src-tauri/binaries/yt-dlp.exe "$YTDLP_URL"
+          node scripts/verify-runtime-file.mjs src-tauri/binaries/yt-dlp.exe "$YTDLP_SHA" "$YTDLP_VERSION" --version
+      - name: Bundle pinned YouTube PO Token provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          BGUTIL_VERSION="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].bgutilPot.version")"
+          BGUTIL_URL="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].bgutilPot.url")"
+          BGUTIL_SHA="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].bgutilPot.sha256")"
+          BGUTIL_PLUGIN_URL="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].bgutilPotPlugin.url")"
+          BGUTIL_PLUGIN_SHA="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].bgutilPotPlugin.sha256")"
+          mkdir -p src-tauri/binaries/yt-dlp-plugins/bgutil-ytdlp-pot-provider
+          curl -L --fail --retry 3 -o "$RUNNER_TEMP/bgutil-ytdlp-pot-provider.zip" "$BGUTIL_PLUGIN_URL"
+          node scripts/verify-runtime-file.mjs "$RUNNER_TEMP/bgutil-ytdlp-pot-provider.zip" "$BGUTIL_PLUGIN_SHA"
+          unzip -q "$RUNNER_TEMP/bgutil-ytdlp-pot-provider.zip" -d src-tauri/binaries/yt-dlp-plugins/bgutil-ytdlp-pot-provider
+          curl -L --fail --retry 3 -o src-tauri/binaries/bgutil-pot.exe "$BGUTIL_URL"
+          node scripts/verify-runtime-file.mjs src-tauri/binaries/bgutil-pot.exe "$BGUTIL_SHA" "$BGUTIL_VERSION" --version
+      - name: Verify approved gallery-dl runtime
+        shell: bash
+        env:
+          ND_RUNTIME_TARGET: x86_64-pc-windows-msvc
+        run: |
+          set -euo pipefail
+          node scripts/verify-runtime-file.mjs src-tauri/binaries/gallery-dl.exe \
+            "$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].galleryDl.sha256")" \
+            "$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].galleryDl.version")" --version
+      - name: Configure runtime resources
+        shell: bash
+        env:
+          ND_RUNTIME_TARGET: x86_64-pc-windows-msvc
+        run: node scripts/configure-runtime-resources.mjs
+      - name: Write runtime binary manifest
+        shell: bash
+        run: node scripts/write-runtime-manifest.mjs src-tauri/binaries
+      - name: Add generated runtime manifest to resources
+        shell: bash
+        run: node -e "const fs=require('fs'); const file='src-tauri/tauri.conf.json'; const config=JSON.parse(fs.readFileSync(file,'utf8')); const item='binaries/runtime-manifest.json'; config.bundle.resources=[...(config.bundle.resources||[]),...(!config.bundle.resources?.includes(item)&&fs.existsSync('src-tauri/'+item)?[item]:[])]; fs.writeFileSync(file, JSON.stringify(config,null,2)+'\n');"
+      - name: Preflight required Windows runtime resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          for resource in \
+            src-tauri/binaries/ffmpeg.exe \
+            src-tauri/binaries/ffprobe.exe \
+            src-tauri/binaries/yt-dlp.exe \
+            src-tauri/binaries/gallery-dl.exe \
+            src-tauri/binaries/bgutil-pot.exe \
+            src-tauri/binaries/runtime-manifest.json \
+            src-tauri/binaries/yt-dlp-plugins/bgutil-ytdlp-pot-provider/yt_dlp_plugins/extractor/getpot_bgutil_cli.py; do
+            test -f "$resource" || { echo "Missing required runtime resource: $resource" >&2; exit 1; }
+          done
       - run: npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis
 
   windows-store:
@@ -115,6 +179,70 @@ jobs:
       - run: npm ci
       - run: node scripts/prepare-release-runtime.mjs
         env: { ND_RUNTIME_TARGET: x86_64-pc-windows-msvc }
+      - name: Verify all runtime source approvals
+        shell: bash
+        env:
+          ND_RUNTIME_TARGET: x86_64-pc-windows-msvc
+        run: node scripts/verify-release-sources.mjs
+      - name: Bundle yt-dlp downloader
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src-tauri/binaries
+          YTDLP_VERSION="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].ytDlp.version")"
+          YTDLP_URL="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].ytDlp.url")"
+          YTDLP_SHA="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].ytDlp.sha256")"
+          curl -L --fail --retry 3 -o src-tauri/binaries/yt-dlp.exe "$YTDLP_URL"
+          node scripts/verify-runtime-file.mjs src-tauri/binaries/yt-dlp.exe "$YTDLP_SHA" "$YTDLP_VERSION" --version
+      - name: Bundle pinned YouTube PO Token provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          BGUTIL_VERSION="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].bgutilPot.version")"
+          BGUTIL_URL="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].bgutilPot.url")"
+          BGUTIL_SHA="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].bgutilPot.sha256")"
+          BGUTIL_PLUGIN_URL="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].bgutilPotPlugin.url")"
+          BGUTIL_PLUGIN_SHA="$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].bgutilPotPlugin.sha256")"
+          mkdir -p src-tauri/binaries/yt-dlp-plugins/bgutil-ytdlp-pot-provider
+          curl -L --fail --retry 3 -o "$RUNNER_TEMP/bgutil-ytdlp-pot-provider.zip" "$BGUTIL_PLUGIN_URL"
+          node scripts/verify-runtime-file.mjs "$RUNNER_TEMP/bgutil-ytdlp-pot-provider.zip" "$BGUTIL_PLUGIN_SHA"
+          unzip -q "$RUNNER_TEMP/bgutil-ytdlp-pot-provider.zip" -d src-tauri/binaries/yt-dlp-plugins/bgutil-ytdlp-pot-provider
+          curl -L --fail --retry 3 -o src-tauri/binaries/bgutil-pot.exe "$BGUTIL_URL"
+          node scripts/verify-runtime-file.mjs src-tauri/binaries/bgutil-pot.exe "$BGUTIL_SHA" "$BGUTIL_VERSION" --version
+      - name: Verify approved gallery-dl runtime
+        shell: bash
+        env:
+          ND_RUNTIME_TARGET: x86_64-pc-windows-msvc
+        run: |
+          set -euo pipefail
+          node scripts/verify-runtime-file.mjs src-tauri/binaries/gallery-dl.exe \
+            "$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].galleryDl.sha256")" \
+            "$(node -p "require('./scripts/runtime-sources.json').targets['x86_64-pc-windows-msvc'].galleryDl.version")" --version
+      - name: Configure runtime resources
+        shell: bash
+        env:
+          ND_RUNTIME_TARGET: x86_64-pc-windows-msvc
+        run: node scripts/configure-runtime-resources.mjs
+      - name: Write runtime binary manifest
+        shell: bash
+        run: node scripts/write-runtime-manifest.mjs src-tauri/binaries
+      - name: Add generated runtime manifest to resources
+        shell: bash
+        run: node -e "const fs=require('fs'); const file='src-tauri/tauri.conf.json'; const config=JSON.parse(fs.readFileSync(file,'utf8')); const item='binaries/runtime-manifest.json'; config.bundle.resources=[...(config.bundle.resources||[]),...(!config.bundle.resources?.includes(item)&&fs.existsSync('src-tauri/'+item)?[item]:[])]; fs.writeFileSync(file, JSON.stringify(config,null,2)+'\n');"
+      - name: Preflight required Windows runtime resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          for resource in \
+            src-tauri/binaries/ffmpeg.exe \
+            src-tauri/binaries/ffprobe.exe \
+            src-tauri/binaries/yt-dlp.exe \
+            src-tauri/binaries/gallery-dl.exe \
+            src-tauri/binaries/bgutil-pot.exe \
+            src-tauri/binaries/runtime-manifest.json \
+            src-tauri/binaries/yt-dlp-plugins/bgutil-ytdlp-pot-provider/yt_dlp_plugins/extractor/getpot_bgutil_cli.py; do
+            test -f "$resource" || { echo "Missing required runtime resource: $resource" >&2; exit 1; }
+          done
       - run: npm run tauri build -- --target x86_64-pc-windows-msvc --no-bundle --features store-profile
       - name: Package unsigned Store MSIX
         shell: pwsh
