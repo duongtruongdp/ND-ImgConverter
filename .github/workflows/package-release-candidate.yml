@@ -48,6 +48,8 @@ jobs:
     steps:
       - name: Checkout packaging source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Resolve locked packaging provenance
         id: provenance
