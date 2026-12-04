@@ -31,6 +31,9 @@ on:
       - '.github/workflows/package-release-candidate.yml'
       - 'scripts/package-distribution.py'
       - 'scripts/test-distribution-packaging.py'
+      - 'scripts/validate-distribution.py'
+      - 'scripts/test-distribution-validation.py'
+      - 'scripts/packaging-requirements.txt'
       - 'assets/distribution/donation/**'
       - 'docs/release/g4.2-b-packaging-plan.md'
 
@@ -92,6 +95,8 @@ jobs:
           scripts/release-candidate-artifacts.json
           scripts/resolve-packaging-provenance.mjs
           scripts/test-distribution-packaging.py
+          scripts/validate-distribution.py
+          scripts/test-distribution-validation.py
           scripts/test-packaging-provenance.mjs
           assets/distribution/donation/momo-qr.png
           assets/distribution/donation/vpbank-qr.png
@@ -157,7 +162,7 @@ jobs:
           path: release-inputs
           merge-multiple: false
 
-      - name: Build and validate simplified distribution packages
+      - name: Build simplified distribution packages
         shell: bash
         env:
           APPLICATION_SOURCE_SHA: ${{ steps.provenance.outputs.application_source_sha }}
@@ -183,48 +188,33 @@ jobs:
           done
           node scripts/test-packaging-provenance.mjs
           python scripts/test-distribution-packaging.py
-          mkdir -p documentation-preview
-          for package_spec in \
-            "arm64 ND-Image-Converter_0.9.2_MacOS.zip" \
-            "intel ND-Image-Converter_0.9.2_macos-intel.zip" \
-            "windows ND-Image-Converter_0.9.2_windows-x64.zip"; do
-            set -- $package_spec
-            platform="$1"
-            archive="$2"
-            pdf="documentation-preview/${platform}-Installation-Guide.pdf"
-            unzip -p "release-candidate/$archive" "Installation Guide.pdf" > "$pdf"
-            pages="$(pdfinfo "$pdf" | awk '/^Pages:/ {print $2}')"
-            test "$pages" -ge 2
-            text_file="$(mktemp)"
-            pdftotext "$pdf" "$text_file"
-            grep -Fq 'TIẾNG VIỆT' "$text_file"
-            grep -Fq 'ENGLISH' "$text_file"
-            grep -Fq 'ND Image Converter' "$text_file"
-            grep -Fq 'SHA256SUMS' "$text_file"
-            grep -a -q 'https://github.com/duongtruongdp/ND-ImgConverter' "$pdf"
-            grep -a -q 'https://duongtruongdp.net' "$pdf"
-            grep -a -q 'https://www.facebook.com/nhatduong.truongnguyen' "$pdf"
-            if [ "$platform" = windows ]; then
-              grep -Fq 'Windows protected your PC' "$text_file"
-              ! grep -Eq 'Gatekeeper|Homebrew|xattr' "$text_file"
-            else
-              grep -Fq 'sudo xattr -cr' "$text_file"
-            fi
-            pdftoppm -png -r 144 "$pdf" "documentation-preview/${platform}"
-            expected_qr_file="$(mktemp)"
-            actual_qr_file="$(mktemp)"
-            zbarimg --raw assets/distribution/donation/vpbank-qr-clean.png assets/distribution/donation/momo-qr.png 2>/dev/null | sort > "$expected_qr_file"
-            for page in 2 4; do
-              preview="documentation-preview/${platform}-${page}.png"
-              test -f "$preview"
-              zbarimg --raw "$preview" 2>/dev/null | sort > "$actual_qr_file"
-              diff -u "$expected_qr_file" "$actual_qr_file"
-            done
-            rm -f "$text_file" "$expected_qr_file" "$actual_qr_file"
-            echo "Validated $platform PDF, hyperlinks, text, and QR payloads"
-          done
+
+      - name: Run structured distribution validation
+        shell: bash
+        env:
+          APPLICATION_SOURCE_SHA: ${{ steps.provenance.outputs.application_source_sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p documentation-preview validation-diagnostics
+          python scripts/validate-distribution.py \
+            --repo-root . \
+            --zip-dir release-candidate \
+            --diagnostics-dir validation-diagnostics \
+            --render-dir documentation-preview \
+            --output-json validation-diagnostics/validation-report.json \
+            --render-dpi 144
+
+      - name: Upload packaging diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nd-image-converter-v0.9.2-packaging-diagnostics-${{ github.run_id }}
+          path: validation-diagnostics
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload final release-candidate artifacts
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: nd-image-converter-v0.9.2-packaging-${{ github.sha }}
@@ -233,6 +223,7 @@ jobs:
           retention-days: 14
 
       - name: Upload documentation preview evidence
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: nd-image-converter-v0.9.2-documentation-preview-${{ github.sha }}

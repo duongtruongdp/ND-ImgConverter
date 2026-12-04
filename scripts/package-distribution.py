@@ -422,6 +422,7 @@ def language_story(spec: dict, language: str, installer: str, styles: dict[str, 
         action_steps = (["Nhấn More info.", "Nhấn Run anyway.", "Tiếp tục quá trình cài đặt."] if vietnamese else ["Select More info.", "Select Run anyway.", "Continue the installation."])
         story.extend(plain_step(index, text, styles) for index, text in enumerate(action_steps, 1))
         story.append(Paragraph(("Nếu Windows yêu cầu xác nhận quyền cài đặt, chọn Yes để tiếp tục. Không cần tắt Windows Defender hoặc SmartScreen trên toàn hệ thống. Chỉ thực hiện các bước này với bộ cài chính thức đã xác minh; không vượt qua cảnh báo về phần mềm độc hại hoặc chính sách bảo mật do tổ chức quản lý." if vietnamese else "If Windows requests installation permission, select Yes. Do not disable Windows Defender or SmartScreen globally. Use these steps only with the verified official installer; do not override malware warnings or organization-managed security policies."), styles["body"]))
+        story.append(Paragraph(("Nếu gặp lỗi liên quan đến quyền truy cập khi cài đặt, hãy nhấp chuột phải vào file cài đặt và chọn <b>Run as administrator</b> để thử lại." if vietnamese else "If you encounter permission-related errors during installation, right-click the installer and select <b>Run as administrator</b> to try again."), styles["body"]))
         story.append(PageBreak())
         story.append(KeepTogether(support_story(language, styles, width) + donation_story(language, styles, width)))
         return story
