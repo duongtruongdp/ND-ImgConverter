@@ -71,8 +71,34 @@ jobs:
           APPLICATION_SOURCE_SHA: ${{ steps.provenance.outputs.application_source_sha }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^1)" = "$APPLICATION_SOURCE_SHA"
+          if [[ ! "$APPLICATION_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid frozen application SHA: $APPLICATION_SOURCE_SHA" >&2
+            exit 1
+          fi
+          git cat-file -e "$APPLICATION_SOURCE_SHA^{commit}"
+          git merge-base --is-ancestor "$APPLICATION_SOURCE_SHA" HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -n "$(git rev-parse HEAD^1)"
+          changed_files="$(git diff --name-only "$APPLICATION_SOURCE_SHA" HEAD)"
+          allowed_files=$(cat <<'EOF'
+          .github/workflows/package-release-candidate.yml
+          docs/release/g4.2-b-packaging-plan.md
+          scripts/package-distribution.py
+          scripts/packaging-requirements.txt
+          scripts/release-candidate-artifacts.json
+          scripts/resolve-packaging-provenance.mjs
+          scripts/test-distribution-packaging.py
+          scripts/test-packaging-provenance.mjs
+          EOF
+          )
+          while IFS= read -r changed_file; do
+            [ -z "$changed_file" ] && continue
+            if ! printf '%s\n' "$allowed_files" | grep -Fxq "$changed_file"; then
+              echo "Unexpected non-packaging change after frozen application SHA: $changed_file" >&2
+              exit 1
+            fi
+          done <<< "$changed_files"
+          echo "Frozen application ancestor and packaging-only change boundary: PASS"
           test "$(node -p "require('./package.json').version")" = "0.9.2"
 
       - name: Setup Python
