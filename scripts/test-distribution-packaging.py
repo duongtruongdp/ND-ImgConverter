@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+import hashlib
+import importlib.util
+import json
+import tempfile
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+MODULE_PATH = Path(__file__).with_name("package-distribution.py")
+SPEC = importlib.util.spec_from_file_location("package_distribution", MODULE_PATH)
+assert SPEC and SPEC.loader
+package_distribution = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(package_distribution)
+
+
+def main() -> None:
+    repo = Path(__file__).resolve().parents[1]
+    specs = package_distribution.PLATFORMS
+    with tempfile.TemporaryDirectory(prefix="nd-packaging-test-") as temp:
+        root = Path(temp)
+        artifacts = root / "artifacts"
+        expected = {}
+        artifact_ids = {}
+        for index, (key, spec) in enumerate(specs.items(), start=1):
+            name = f"fixture-{key}"
+            artifact_root = artifacts / name
+            artifact_root.mkdir(parents=True)
+            payload = (f"fixture installer {key} {index}\n").encode()
+            installer = artifact_root / spec["installer"]
+            installer.write_bytes(payload)
+            (artifact_root / "BUILD-METADATA.txt").write_text(
+                f"target={spec['target']}\ncommit=fixture-source\n", encoding="utf-8"
+            )
+            expected[key] = {"bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+            artifact_ids[key] = {"name": name, "artifactId": f"fixture-{index}"}
+
+        expected_file = root / "expected.json"
+        expected_file.write_text(json.dumps(expected), encoding="utf-8")
+        ids_file = root / "ids.json"
+        ids_file.write_text(json.dumps(artifact_ids), encoding="utf-8")
+        args = SimpleNamespace(
+            artifacts_root=str(artifacts),
+            output_dir=str(root / "output"),
+            expected_json=str(expected_file),
+            artifact_ids_json=str(ids_file),
+            application_source_sha="fixture-source",
+            packaging_source_sha="fixture-packaging",
+            original_run_id="fixture-run",
+        )
+        package_distribution.package(args)
+        output = root / "output"
+        assert (output / "SHA256SUMS").is_file()
+        assert (output / "RELEASE-CANDIDATE-INVENTORY.json").is_file()
+        for key, spec in specs.items():
+            with zipfile.ZipFile(output / spec["zip"]) as archive:
+                top_level = {name.split("/", 1)[0] for name in archive.namelist()}
+                assert top_level == {spec["installer"], "Installation Guide.pdf", "LICENSE.txt", "Third-party Licenses"}
+                assert archive.read(spec["installer"]) == (output / "raw" / spec["installer"]).read_bytes()
+        licenses = [(output / spec["zip"]).read_bytes() for spec in specs.values()]
+        assert all(licenses)
+        print("distribution packaging fixture: PASS")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,120 @@
+name: Package Release Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      original_run_id:
+        description: "Successful native build workflow run to reuse"
+        required: true
+        default: "47271149480"
+      application_source_sha:
+        description: "Frozen application source SHA"
+        required: true
+        default: "a005997b06a3dcce1376f38999418452fb06f734"
+      arm_artifact_id:
+        description: "macOS ARM64 artifact ID"
+        required: true
+        default: "15811668791"
+      intel_artifact_id:
+        description: "macOS Intel artifact ID"
+        required: true
+        default: "15811794901"
+      windows_artifact_id:
+        description: "Windows x64 artifact ID"
+        required: true
+        default: "15812046692"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout packaging source
+        uses: actions/checkout@v4
+
+      - name: Verify packaging checkpoint boundary
+        shell: bash
+        env:
+          APPLICATION_SOURCE_SHA: ${{ inputs.application_source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^1)" = "$APPLICATION_SOURCE_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(node -p "require('./package.json').version")" = "0.9.2"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/packaging-requirements.txt
+
+      - name: Install packaging-only dependencies
+        run: python -m pip install --requirement scripts/packaging-requirements.txt
+
+      - name: Download verified ARM64 installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.original_run_id }}
+          artifact-ids: ${{ inputs.arm_artifact_id }}
+          path: release-inputs
+          merge-multiple: false
+
+      - name: Download verified Intel installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.original_run_id }}
+          artifact-ids: ${{ inputs.intel_artifact_id }}
+          path: release-inputs
+          merge-multiple: false
+
+      - name: Download verified Windows installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.original_run_id }}
+          artifact-ids: ${{ inputs.windows_artifact_id }}
+          path: release-inputs
+          merge-multiple: false
+
+      - name: Build and validate simplified distribution packages
+        shell: bash
+        env:
+          APPLICATION_SOURCE_SHA: ${{ inputs.application_source_sha }}
+          ORIGINAL_RUN_ID: ${{ inputs.original_run_id }}
+        run: |
+          set -euo pipefail
+          python scripts/package-distribution.py \
+            --artifacts-root release-inputs \
+            --output-dir release-candidate \
+            --expected-json scripts/release-candidate-artifacts.json \
+            --artifact-ids-json scripts/release-candidate-artifacts.json \
+            --application-source-sha "$APPLICATION_SOURCE_SHA" \
+            --packaging-source-sha "$GITHUB_SHA" \
+            --original-run-id "$ORIGINAL_RUN_ID"
+          test "$(find release-candidate -maxdepth 1 -type f -name '*.zip' | wc -l | tr -d ' ')" -eq 3
+          test -f release-candidate/SHA256SUMS
+          echo 'Final SHA256SUMS:'
+          cat release-candidate/SHA256SUMS
+          echo 'Final package layouts:'
+          for archive in release-candidate/*.zip; do
+            echo "== $archive =="
+            unzip -Z1 "$archive"
+          done
+          python scripts/test-distribution-packaging.py
+
+      - name: Upload final release-candidate artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nd-image-converter-v0.9.2-packaging-${{ github.sha }}
+          path: release-candidate
+          if-no-files-found: error
+          retention-days: 14
