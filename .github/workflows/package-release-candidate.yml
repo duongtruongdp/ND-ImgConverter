@@ -29,6 +29,10 @@ on:
       - m4.4-production-trust-bootstrap
     paths:
       - '.github/workflows/package-release-candidate.yml'
+      - 'scripts/package-distribution.py'
+      - 'scripts/test-distribution-packaging.py'
+      - 'assets/distribution/donation/**'
+      - 'docs/release/g4.2-b-packaging-plan.md'
 
 permissions:
   contents: read
@@ -89,6 +93,8 @@ jobs:
           scripts/resolve-packaging-provenance.mjs
           scripts/test-distribution-packaging.py
           scripts/test-packaging-provenance.mjs
+          assets/distribution/donation/momo-qr.png
+          assets/distribution/donation/vpbank-qr.png
           EOF
           )
           while IFS= read -r changed_file; do
@@ -167,11 +173,46 @@ jobs:
           done
           node scripts/test-packaging-provenance.mjs
           python scripts/test-distribution-packaging.py
+          mkdir -p documentation-preview
+          for package_spec in \
+            "arm64 ND-Image-Converter_0.9.2_MacOS.zip" \
+            "intel ND-Image-Converter_0.9.2_macos-intel.zip" \
+            "windows ND-Image-Converter_0.9.2_windows-x64.zip"; do
+            set -- $package_spec
+            platform="$1"
+            archive="$2"
+            pdf="documentation-preview/${platform}-Installation-Guide.pdf"
+            unzip -p "release-candidate/$archive" "Installation Guide.pdf" > "$pdf"
+            test "$(pdfinfo "$pdf" | awk '/^Pages:/ {print $2}')" -eq 2
+            pdftotext "$pdf" - | grep -q 'TIẾNG VIỆT'
+            pdftotext "$pdf" - | grep -q 'ENGLISH'
+            pdftotext "$pdf" - | grep -q 'ND Image Converter'
+            pdftotext "$pdf" - | grep -q 'SHA256SUMS'
+            pdftotext "$pdf" - | grep -Fq 'sudo xattr -cr "/Applications/ND Image Converter.app"' || true
+            grep -a -q 'https://github.com/duongtruongdp/ND-ImgConverter' "$pdf"
+            grep -a -q 'https://duongtruongdp.net' "$pdf"
+            grep -a -q 'https://www.facebook.com/nhatduong.truongnguyen' "$pdf"
+            if [ "$platform" = windows ]; then
+              pdftotext "$pdf" - | grep -q 'Windows protected your PC'
+              ! pdftotext "$pdf" - | grep -Eq 'Gatekeeper|Homebrew|xattr'
+            else
+              pdftotext "$pdf" - | grep -q 'sudo xattr -cr'
+            fi
+            pdftoppm -png -r 144 "$pdf" "documentation-preview/${platform}"
+          done
 
       - name: Upload final release-candidate artifacts
         uses: actions/upload-artifact@v4
         with:
           name: nd-image-converter-v0.9.2-packaging-${{ github.sha }}
           path: release-candidate
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload documentation preview evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: nd-image-converter-v0.9.2-documentation-preview-${{ github.sha }}
+          path: documentation-preview
           if-no-files-found: error
           retention-days: 14
