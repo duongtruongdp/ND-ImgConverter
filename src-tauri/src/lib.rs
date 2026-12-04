@@ -1,4 +1,5 @@
 mod download;
+mod distribution;
 mod engine;
 mod engine_update;
 mod errors;
@@ -190,6 +191,16 @@ fn get_engine_inventory() -> Vec<engine_update::EngineStatus> {
 }
 
 #[tauri::command]
+fn get_distribution_policy() -> distribution::DistributionPolicy {
+    distribution::policy()
+}
+
+#[tauri::command]
+fn assert_direct_application_updates_allowed() -> Result<(), String> {
+    distribution::reject_store_restricted("Direct application updates")
+}
+
+#[tauri::command]
 fn refresh_engine_inventory() -> Vec<engine_update::EngineStatus> {
     runtime::invalidate_diagnostics_cache();
     engine_update::inventory()
@@ -262,11 +273,15 @@ fn get_installation_method() -> String {
 
 #[tauri::command]
 async fn check_engine_updates() -> engine_update::UpdateCheckResult {
+    if let Err(message) = distribution::reject_store_restricted("Managed media-engine updates") {
+        return engine_update::UpdateCheckResult::blocked(message);
+    }
     engine_update::check_updates().await
 }
 
 #[tauri::command]
 fn rollback_engine(engine: String) -> Result<engine_update::EngineStatus, String> {
+    distribution::reject_store_restricted("Managed media-engine rollback")?;
     engine_update::rollback(&engine)
 }
 
@@ -275,6 +290,7 @@ fn install_engine_update(
     _state: State<'_, AppState>,
     mut request: engine_update::InstallRequest,
 ) -> Result<engine_update::EngineStatus, String> {
+    distribution::reject_store_restricted("Managed media-engine installation")?;
     request.active_jobs = request.active_jobs.max(download::active_job_count());
     engine_update::validate_install_asset(&request.asset)?;
     engine_update::install_from_staging(request)
@@ -286,6 +302,7 @@ async fn download_engine_update(
     state: State<'_, AppState>,
     asset: engine_update::EngineAsset,
 ) -> Result<String, String> {
+    distribution::reject_store_restricted("Managed media-engine downloads")?;
     let cancel = state.is_engine_update_cancelled.clone();
     engine_update::download_verified_asset(&asset, &cancel, |completed, total| {
         let _ = app.emit("engine-update-progress", serde_json::json!({ "completed": completed, "total": total }));
@@ -315,6 +332,7 @@ async fn probe_video(path: String) -> Result<video::VideoInfo, String> {
 async fn analyze_video_url(
     request: download::AnalyzeRequest,
 ) -> Result<download::DownloadMetadata, String> {
+    download::validate_distribution_request(&request.auth_browser)?;
     download::reset_for_analysis();
     tauri::async_runtime::spawn_blocking(move || download::analyze(&request))
         .await
@@ -327,6 +345,7 @@ async fn download_gallery_url(
     job_id: String,
     request: download::GalleryDownloadRequest,
 ) -> Result<String, String> {
+    download::validate_distribution_request(&request.auth_browser)?;
     download::begin(&job_id);
     let job_id_for_worker = job_id.clone();
     let result = tauri::async_runtime::spawn_blocking(move || download::download_gallery(app, request, &job_id_for_worker))
@@ -340,6 +359,7 @@ async fn download_gallery_url(
 async fn analyze_gallery_url(
     request: download::GalleryAnalyzeRequest,
 ) -> Result<download::GalleryMetadata, String> {
+    download::validate_distribution_request(&request.auth_browser)?;
     download::reset_for_analysis();
     tauri::async_runtime::spawn_blocking(move || download::analyze_gallery(&request))
         .await
@@ -357,6 +377,7 @@ async fn download_video_url(
     job_id: String,
     request: download::DownloadRequest,
 ) -> Result<String, String> {
+    download::validate_distribution_request(&request.auth_browser)?;
     download::begin(&job_id);
     let job_id_for_worker = job_id.clone();
     let result = tauri::async_runtime::spawn_blocking(move || download::download(app, request, &job_id_for_worker))
@@ -1078,6 +1099,8 @@ pub fn run() {
             refresh_runtime_diagnostics,
             get_engine_inventory,
             refresh_engine_inventory,
+            get_distribution_policy,
+            assert_direct_application_updates_allowed,
             get_app_update_target,
             get_installation_method,
             check_engine_updates,

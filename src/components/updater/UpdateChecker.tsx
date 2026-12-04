@@ -20,6 +20,7 @@ import { Dropdown } from '../ui/Dropdown';
 import { detectInstallationMethod, installationMethodLabel, type InstallationMethod } from './installationMethod';
 import { checkHomebrewAvailability, HOMEBREW_UPGRADE_COMMAND, type HomebrewAvailability } from './homebrewService';
 import { useTranslation } from '../../i18n';
+import { buildDistributionProfile, type DistributionPolicy } from '../../distributionPolicy';
 
 const RELEASES_PAGE = 'https://github.com/duongtruongdp/ND-ImgConverter/releases';
 const nativeTarget = async (): Promise<AppUpdateTarget> => {
@@ -58,10 +59,17 @@ const statusMessage = (state: AppUpdateCheckState | 'idle' | 'checking', channel
 
 type UpdatePanelProps = {
   installedVersion: string;
+  distributionPolicy?: DistributionPolicy;
 };
 
-export const AppUpdatePanel = ({ installedVersion }: UpdatePanelProps) => {
+export const AppUpdatePanel = ({ installedVersion, distributionPolicy }: UpdatePanelProps) => {
   const { locale } = useTranslation();
+  if (distributionPolicy?.profile === 'store') {
+    return <section className="mt-4 border-t pt-4" style={{ borderColor: 'var(--theme-border)' }}>
+      <h3 className="theme-text-primary text-sm font-semibold">{locale === 'vi' ? 'Cập nhật ứng dụng' : 'Application Updates'}</h3>
+      <p className="mt-1 text-xs theme-text-muted">{locale === 'vi' ? 'Bản cập nhật ứng dụng được phân phối qua Microsoft Store.' : 'Application updates are delivered through Microsoft Store.'}</p>
+    </section>;
+  }
   const localized = locale === 'vi' ? {
     installed: 'Phiên bản đang dùng',
     installation: 'Cách cài đặt',
@@ -227,15 +235,21 @@ let automaticCheckStarted = false;
 
 export const UpdateChecker = () => {
   const { locale } = useTranslation();
+  const [storeProfile, setStoreProfile] = useState(false);
   const [update, setUpdate] = useState<ReleaseUpdate | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const mounted = useRef(true);
+
+  useEffect(() => {
+    void invoke<DistributionPolicy>('get_distribution_policy').then((policy) => setStoreProfile(policy.profile === 'store')).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     return () => { mounted.current = false; };
   }, []);
 
   useEffect(() => {
+    if (buildDistributionProfile === 'store') return;
     if (automaticCheckStarted) return;
     automaticCheckStarted = true;
     const controller = new AbortController();
@@ -256,7 +270,7 @@ export const UpdateChecker = () => {
     return () => { controller.abort(); clearTimeout(timer); };
   }, []);
 
-  if (!isOpen || !update) return null;
+  if (storeProfile || !isOpen || !update) return null;
   const hasInstaller = Boolean(update.installer);
   return <div className="theme-surface-elevated fixed right-6 top-14 z-50 max-w-sm select-none rounded-2xl border border-blue-500/40 p-4 shadow-2xl backdrop-blur-xl">
       <div className="flex items-start justify-between gap-3">

@@ -210,6 +210,7 @@ export const en = {
   'engines.verifying': 'Verifying',
   'engines.activating': 'Activating',
   'engines.noFound': 'No media engines found.',
+  'engines.storeBundled': 'Media engines are bundled with this Microsoft Store profile and are updated through application updates.',
   'engines.available': 'Available',
   'engines.update': 'Update',
   'engines.restorePrevious': 'Restore previous',

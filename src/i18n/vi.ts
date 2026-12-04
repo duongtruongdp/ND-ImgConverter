@@ -212,6 +212,7 @@ export const vi: Record<TranslationKey, string> = {
   'engines.verifying': 'Đang xác minh',
   'engines.activating': 'Đang kích hoạt',
   'engines.noFound': 'Không tìm thấy media engine.',
+  'engines.storeBundled': 'Các media engine được tích hợp trong phiên bản Microsoft Store này và được cập nhật qua bản cập nhật ứng dụng.',
   'engines.available': 'Có sẵn',
   'engines.update': 'Cập nhật',
   'engines.restorePrevious': 'Khôi phục bản trước',

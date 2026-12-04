@@ -5,6 +5,8 @@ import {
   type ReleaseUpdate,
   resolveReleaseUpdate,
 } from './updateUtils.ts';
+import { invoke } from '@tauri-apps/api/core';
+import { buildDistributionProfile } from '../../distributionPolicy';
 
 export const APP_UPDATE_CHANNEL_STORAGE_KEY = 'nd-image-converter-app-update-channel';
 export const RELEASES_API = 'https://api.github.com/repos/duongtruongdp/ND-ImgConverter/releases?per_page=30';
@@ -77,9 +79,18 @@ export const checkAppUpdates = ({
   channel: AppUpdateChannel;
   fetchImpl?: typeof fetch;
 }) => {
+  if (buildDistributionProfile === 'store') {
+    return Promise.reject(new Error('Direct application updates are unavailable in the Microsoft Store profile.'));
+  }
   const key = `${currentVersion}|${target}|${channel}`;
   if (inFlight?.key === key) return inFlight.request;
-  const request = fetchReleases(fetchImpl)
+  const request = invoke('assert_direct_application_updates_allowed')
+    .catch((error) => {
+      // Browser previews do not expose Tauri IPC; native builds must pass the
+      // backend guard before the release metadata request is made.
+      if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) throw error;
+    })
+    .then(() => fetchReleases(fetchImpl))
     .then((releases) => {
       const update = resolveReleaseUpdate(releases, currentVersion, target, channel);
       return {

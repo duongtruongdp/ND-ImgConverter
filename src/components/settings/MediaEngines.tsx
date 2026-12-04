@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { CheckCircle2, Cpu, ChevronDown, RefreshCw, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useMediaDownloadStore } from '../../stores/mediaDownloadStore';
 import { useTranslation } from '../../i18n';
+import type { DistributionPolicy } from '../../distributionPolicy';
 
 import {
   checkEngineUpdatesNow,
@@ -25,7 +26,7 @@ type EngineStatus = {
 const sourceLabel = (source: string) => source === 'bundled' ? 'Bundled' : source === 'managed' ? 'Managed' : source === 'explicit' ? 'Explicit' : source === 'system' ? 'System' : 'Unavailable';
 const visibleVersion = (value: string) => value.split(/\r?\n/, 1)[0].replace(/^\S+\s+version\s+/i, '').split(/\s+Copyright\b/i, 1)[0].trim().slice(0, 80);
 
-export const MediaEngines = () => {
+export const MediaEngines = ({ distributionPolicy }: { distributionPolicy: DistributionPolicy }) => {
   const { t } = useTranslation();
   const [items, setItems] = useState<EngineStatus[]>([]);
   const [check, setCheck] = useState<UpdateCheckResult | null>(null);
@@ -141,6 +142,13 @@ export const MediaEngines = () => {
       if (mountedRef.current) { setUpdating(null); setUpdateStage(null); setUpdateProgress(null); }
     }
   };
+
+  if (distributionPolicy.profile === 'store') {
+    return <details className="about-collapsible mt-4 border-t pt-4">
+      <summary className="flex cursor-default list-none items-center gap-2 rounded-lg py-1 text-sm theme-text-primary"><Cpu className="h-4 w-4 text-blue-400" /><span><span className="block font-semibold">Media Engines</span><span className="mt-0.5 block text-xs font-normal theme-text-muted">{t('engines.description')}</span></span></summary>
+      <p className="mt-2 rounded-lg bg-blue-500/5 px-2 py-1.5 text-[11px] theme-text-muted">{t('engines.storeBundled')}</p>
+    </details>;
+  }
 
   return <details className="about-collapsible mt-4 border-t pt-4" onToggle={(event) => { if (event.currentTarget.open && !loaded) void refresh(); }}>
     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-1 text-sm theme-text-primary"><span className="flex items-center gap-2"><Cpu className="h-4 w-4 text-blue-400" /><span><span className="block font-semibold">Media Engines</span><span className="mt-0.5 block text-xs font-normal theme-text-muted">{t('engines.description')}</span></span></span><ChevronDown className="h-4 w-4 theme-text-muted transition-transform details-chevron" /></summary>

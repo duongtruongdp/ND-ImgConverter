@@ -273,6 +273,7 @@ fn resolve(kind: BinaryKind) -> Result<ResolvedBinary, ResolveFailure> {
     let mut failures = Vec::new();
     let mut candidates = Vec::new();
 
+    if !crate::distribution::is_store() {
     if let Some(path) = managed_candidate(kind) {
         let candidate_index = candidates.len();
         candidates.push(RuntimeCandidate {
@@ -306,6 +307,7 @@ fn resolve(kind: BinaryKind) -> Result<ResolvedBinary, ResolveFailure> {
             )),
         }
     }
+    }
 
     for name in kind.bundled_names() {
         for path in bundled_candidate_paths(name) {
@@ -335,6 +337,7 @@ fn resolve(kind: BinaryKind) -> Result<ResolvedBinary, ResolveFailure> {
         }
     }
 
+    if !crate::distribution::is_store() {
     if let Ok(configured) = env::var(kind.env_name()) {
         let configured = configured.trim();
         if !configured.is_empty() {
@@ -368,8 +371,9 @@ fn resolve(kind: BinaryKind) -> Result<ResolvedBinary, ResolveFailure> {
             }
         }
     }
+    }
 
-    if system_fallback_allowed() {
+    if !crate::distribution::is_store() && system_fallback_allowed() {
         let command = kind
             .bundled_names()
             .iter()

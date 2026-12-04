@@ -105,6 +105,19 @@ pub struct UpdateCheckResult {
     pub updates: Vec<EngineAsset>,
 }
 
+impl UpdateCheckResult {
+    pub(crate) fn blocked(message: String) -> Self {
+        Self {
+            state: "blocked".into(),
+            checked_at: None,
+            manifest_revision: None,
+            installed_versions: BTreeMap::new(),
+            message,
+            updates: Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallRequest {

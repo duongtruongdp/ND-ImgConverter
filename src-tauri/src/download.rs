@@ -521,7 +521,22 @@ fn validate_browser(browser: Option<&str>) -> Result<Option<&'static str>, Strin
     }
 }
 
+pub fn validate_distribution_request(browser: &Option<String>) -> Result<(), String> {
+    if crate::distribution::allows_browser_cookie_import() {
+        return Ok(());
+    }
+    if browser.as_deref().is_some_and(|value| !value.trim().is_empty() && value != "none") {
+        return Err("Browser cookie import is unavailable in the Microsoft Store profile.".into());
+    }
+    Ok(())
+}
+
 fn append_auth_args(args: &mut Vec<String>, browser: Option<&str>) -> Result<(), String> {
+    if !crate::distribution::allows_browser_cookie_import()
+        && browser.is_some_and(|value| !value.trim().is_empty() && value != "none")
+    {
+        return Err("Browser cookie import is unavailable in the Microsoft Store profile.".into());
+    }
     if let Some(browser) = validate_browser(browser)? {
         args.extend(["--cookies-from-browser".into(), browser.into()]);
     }

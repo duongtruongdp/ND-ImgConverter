@@ -43,9 +43,10 @@ import { VideoDownloaderTab } from './components/video/VideoDownloaderTab';
 import { RuntimeDiagnostics } from './components/settings/RuntimeDiagnostics';
 import { MediaEngines } from './components/settings/MediaEngines';
 import { EngineUpdateNotice } from './components/settings/EngineUpdateNotice';
-import { DeveloperSupportSection } from './components/settings/DeveloperSupportSection';
+import { DeveloperSupportSection } from '@nd-developer-support';
 import { LanguageSelector } from './components/settings/LanguageSelector';
 import { useTranslation } from './i18n';
+import { useDistributionPolicy } from './distributionPolicy';
 import { KeyboardShortcutsManager } from './components/settings/KeyboardShortcutsManager';
 import { openNativeDialog } from './components/ui/nativeDialog';
 import { getShortcutLabel, getShortcutLocale } from './shortcuts/shortcutRegistry';
@@ -117,6 +118,8 @@ export default function App() {
   const { files, removeFile, clearFiles, addFiles, updateFileStatus, updateBatchFileInfo } = useFileStore();
   const settings = useSettingsStore();
   const { t } = useTranslation();
+  const distributionPolicy = useDistributionPolicy();
+  const storeProfile = distributionPolicy.profile === 'store';
   
   const [currentTab, setCurrentTab] = useState<'converter' | 'automation' | 'video' | 'video-converter' | 'grab-stills' | 'video-downloader'>('converter');
   const [isAboutOpen, setIsAboutOpen] = useState(false);
@@ -812,8 +815,8 @@ export default function App() {
                 </div>
                 <div className="about-modal-content min-h-0 flex-1 overflow-y-auto pr-1">
                   <div id="about-description" className="theme-text-secondary mt-5 space-y-2 text-sm leading-relaxed"><p>{localizedAbout.description}</p><p>{localizedAbout.developed}</p><p>{localizedAbout.licensed}</p></div>
-                  <AppUpdatePanel installedVersion={appVersion} />
-                  <MediaEngines />
+                  <AppUpdatePanel installedVersion={appVersion} distributionPolicy={distributionPolicy} />
+                  <MediaEngines distributionPolicy={distributionPolicy} />
                   <RuntimeDiagnostics />
                   {/* Resource labels preserve the approved Source Code and Open Source &amp; Credits destinations. */}
                   <section className="mt-6 border-t pt-5" style={{ borderColor: 'var(--theme-border)' }} aria-labelledby="about-resources-title"><h3 id="about-resources-title" className="theme-text-primary mb-3 text-base font-semibold">{localizedAbout.resources}</h3><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -822,7 +825,7 @@ export default function App() {
                     <button type="button" onClick={() => setAboutSubview('credits')} className="theme-surface-control flex h-14 items-center justify-between rounded-xl border px-4 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-3"><Boxes className="h-[18px] w-[18px] theme-text-muted" /><span>{localizedAbout.credits}</span></span><ArrowRight className="h-4 w-4 theme-text-muted" /></button>
                     <button type="button" onClick={() => void openExternal(SUPPORT_URL)} className="theme-surface-control flex h-14 items-center justify-between rounded-xl border px-4 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500"><span className="flex items-center gap-3"><MessageCircle className="h-[18px] w-[18px] theme-text-muted" /><span>{localizedAbout.support}</span></span><ExternalLink className="h-4 w-4 theme-text-muted" /></button>
                   </div></section>
-                  <DeveloperSupportSection />
+                  {!storeProfile && <DeveloperSupportSection />}
                   {aboutError && <p className="theme-error mt-3 break-words text-xs">{aboutError}</p>}
                 </div>
                 <div className="flex shrink-0 justify-end border-t pt-3" style={{ borderColor: 'var(--theme-border)' }}><button type="button" onClick={closeAbout} className="app-primary-action rounded-lg px-4 py-2 text-sm">{localizedAbout.close}</button></div>
