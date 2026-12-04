@@ -42,6 +42,7 @@ if ($SmokeTest) {
   if (Test-Path -LiteralPath $smokeOutput) { Remove-Item -Force $smokeOutput }
   New-Item -ItemType Directory -Force $smokeRoot | Out-Null
   Set-Content -LiteralPath (Join-Path $smokeRoot 'smoke.exe') -Value 'ND MediaFlow MakeAppx smoke test' -Encoding ascii
+  Copy-Item (Join-Path $repo 'src-tauri\icons\StoreLogo.png') (Join-Path $smokeRoot 'StoreLogo.png')
   @'
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
@@ -50,6 +51,7 @@ if ($SmokeTest) {
     <DisplayName>ND MediaFlow MakeAppx Smoke</DisplayName>
     <PublisherDisplayName>ND MediaFlow</PublisherDisplayName>
     <Description>MakeAppx toolchain smoke test</Description>
+    <Logo>StoreLogo.png</Logo>
   </Properties>
   <Resources><Resource Language="en-US" /></Resources>
   <Applications>
