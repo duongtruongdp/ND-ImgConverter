@@ -79,7 +79,26 @@ Copy-Item (Join-Path $repo 'src-tauri\icons\Square44x44Logo.png') (Join-Path $as
 Copy-Item (Join-Path $repo 'src-tauri\icons\Square150x150Logo.png') (Join-Path $assets 'Square150x150Logo.png')
 
 $manifest = (Get-Content $template -Raw).Replace('__PACKAGE_VERSION__', $PackageVersion).Replace('__MIN_WINDOWS_VERSION__', $MinimumWindowsVersion).Replace('__EXECUTABLE_NAME__', (Split-Path $Executable -Leaf))
-Set-Content -Path (Join-Path $Staging 'AppxManifest.xml') -Value $manifest -Encoding utf8
+$manifestPath = Join-Path $Staging 'AppxManifest.xml'
+Set-Content -Path $manifestPath -Value $manifest -Encoding utf8
+$manifestXml = New-Object System.Xml.XmlDocument
+$manifestXml.Load($manifestPath)
+$manifestNs = New-Object System.Xml.XmlNamespaceManager($manifestXml.NameTable)
+$manifestNs.AddNamespace('a', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+$manifestNs.AddNamespace('uap', 'http://schemas.microsoft.com/appx/manifest/uap/windows10')
+$visualElements = $manifestXml.SelectSingleNode('/a:Package/a:Applications/a:Application/uap:VisualElements', $manifestNs)
+if ($null -eq $visualElements) { throw 'Rendered MSIX manifest is missing uap:VisualElements.' }
+foreach ($attribute in @('DisplayName', 'Description', 'BackgroundColor', 'Square44x44Logo', 'Square150x150Logo')) {
+  if (-not $visualElements.HasAttribute($attribute)) { throw "Rendered MSIX manifest is missing visual-elements attribute: $attribute" }
+}
+if ($visualElements.GetAttribute('BackgroundColor') -ne 'transparent') { throw 'Rendered MSIX manifest BackgroundColor must remain transparent.' }
+foreach ($attribute in @('Square44x44Logo', 'Square150x150Logo')) {
+  $relativeAsset = $visualElements.GetAttribute($attribute) -replace '\\', [IO.Path]::DirectorySeparatorChar
+  $assetPath = Join-Path $Staging $relativeAsset
+  if (-not (Test-Path -LiteralPath $assetPath -PathType Leaf)) { throw "Rendered MSIX manifest asset is missing: $relativeAsset" }
+}
+$packageLogo = $manifestXml.SelectSingleNode('/a:Package/a:Properties/a:Logo', $manifestNs).InnerText -replace '\\', [IO.Path]::DirectorySeparatorChar
+if (-not (Test-Path -LiteralPath (Join-Path $Staging $packageLogo) -PathType Leaf)) { throw "Rendered MSIX package logo is missing: $packageLogo" }
 $manifestExecutable = ([regex]::Match($manifest, 'Executable="([^"]+)"')).Groups[1].Value
 if ($manifestExecutable -ne (Split-Path $executablePath -Leaf)) { throw "MSIX manifest executable does not match packaged executable: $manifestExecutable" }
 

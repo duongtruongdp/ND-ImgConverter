@@ -257,6 +257,11 @@ jobs:
           )) {
             if ($null -eq $xml.SelectSingleNode($xpath, $ns)) { throw "Required MSIX manifest element is missing: $xpath" }
           }
+          $visualElements = $xml.SelectSingleNode('/a:Package/a:Applications/a:Application/uap:VisualElements', $ns)
+          foreach ($attribute in @('DisplayName', 'Description', 'BackgroundColor', 'Square44x44Logo', 'Square150x150Logo')) {
+            if (-not $visualElements.HasAttribute($attribute)) { throw "Required MSIX visual-elements attribute is missing: $attribute" }
+          }
+          if ($visualElements.GetAttribute('BackgroundColor') -ne 'transparent') { throw 'MSIX BackgroundColor must remain transparent.' }
           $assets = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\icons'
           foreach ($asset in @('StoreLogo.png', 'Square44x44Logo.png', 'Square150x150Logo.png')) {
             $path = Join-Path $assets $asset
