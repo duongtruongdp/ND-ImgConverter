@@ -94,6 +94,20 @@ jobs:
         with: { node-version: 20, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: x86_64-pc-windows-msvc }
+      - name: Locate Windows SDK MakeAppx
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $roots = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'),
+            (Join-Path $env:ProgramFiles 'Windows Kits\10\bin')
+          ) | Where-Object { Test-Path -LiteralPath $_ }
+          $makeAppx = Get-ChildItem -Path $roots -Filter MakeAppx.exe -File -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if ($null -eq $makeAppx) { throw 'MakeAppx.exe was not found in the installed Windows SDK directories.' }
+          if (-not (Test-Path -LiteralPath $makeAppx.FullName -PathType Leaf)) { throw "MakeAppx.exe is not executable: $($makeAppx.FullName)" }
+          "ND_MAKEAPPX_PATH=$($makeAppx.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Output "Using Windows SDK MakeAppx: $($makeAppx.FullName) [$($makeAppx.VersionInfo.FileVersion)]"
       - run: npm ci
       - run: node scripts/prepare-release-runtime.mjs
         env: { ND_RUNTIME_TARGET: x86_64-pc-windows-msvc }
@@ -162,6 +176,38 @@ jobs:
             test -f "$resource" || { echo "Missing required runtime resource: $resource" >&2; exit 1; }
           done
       - run: npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis
+      - name: Prepare Direct EXE artifact
+        if: success()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe' -File |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if ($null -eq $installer) { throw 'Windows Direct EXE installer was not produced.' }
+          $out = Join-Path $env:RUNNER_TEMP 'nd-mediaflow-windows-direct'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $out $installer.Name)
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer.FullName).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content -Path (Join-Path $out 'SHA256SUMS') -Encoding ascii
+          [ordered]@{
+            artifact = $installer.Name
+            profile = 'direct'
+            target = 'x86_64-pc-windows-msvc'
+            source_commit = '${{ github.sha }}'
+            workflow = '${{ github.workflow }}'
+            run_id = '${{ github.run_id }}'
+            purpose = '${{ inputs.purpose }}'
+            sha256 = $hash
+            bytes = $installer.Length
+          } | ConvertTo-Json | Set-Content -Path (Join-Path $out 'build-provenance.json') -Encoding utf8
+      - name: Upload Direct EXE artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nd-mediaflow-${{ inputs.purpose }}-windows-direct-${{ github.run_id }}
+          path: ${{ runner.temp }}/nd-mediaflow-windows-direct
+          if-no-files-found: error
+          retention-days: 7
 
   windows-store:
     if: inputs.windows_store
@@ -176,6 +222,20 @@ jobs:
         with: { node-version: 20, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: x86_64-pc-windows-msvc }
+      - name: Locate Windows SDK MakeAppx
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $roots = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'),
+            (Join-Path $env:ProgramFiles 'Windows Kits\10\bin')
+          ) | Where-Object { Test-Path -LiteralPath $_ }
+          $makeAppx = Get-ChildItem -Path $roots -Filter MakeAppx.exe -File -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if ($null -eq $makeAppx) { throw 'MakeAppx.exe was not found in the installed Windows SDK directories.' }
+          if (-not (Test-Path -LiteralPath $makeAppx.FullName -PathType Leaf)) { throw "MakeAppx.exe is not executable: $($makeAppx.FullName)" }
+          "ND_MAKEAPPX_PATH=$($makeAppx.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Output "Using Windows SDK MakeAppx: $($makeAppx.FullName) [$($makeAppx.VersionInfo.FileVersion)]"
       - run: npm ci
       - run: node scripts/prepare-release-runtime.mjs
         env: { ND_RUNTIME_TARGET: x86_64-pc-windows-msvc }
@@ -251,9 +311,38 @@ jobs:
           -Executable "src-tauri/target/x86_64-pc-windows-msvc/release/ND MediaFlow.exe"
           -PackageVersion "${{ inputs.package_version }}"
           -MinimumWindowsVersion "${{ inputs.minimum_windows_version }}"
+          -MakeAppxPath "$env:ND_MAKEAPPX_PATH"
           -Output "$env:RUNNER_TEMP/ND-MediaFlow-${{ inputs.package_version }}-x64.msix"
-      - uses: actions/upload-artifact@v4
+      - name: Prepare Store MSIX artifact
+        if: success()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'ND-MediaFlow-${{ inputs.package_version }}-x64.msix'
+          if (-not (Test-Path -LiteralPath $package -PathType Leaf)) { throw "Unsigned MSIX was not produced: $package" }
+          $out = Join-Path $env:RUNNER_TEMP 'nd-mediaflow-windows-store'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item -LiteralPath $package -Destination (Join-Path $out (Split-Path $package -Leaf))
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $package).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path $package -Leaf)" | Set-Content -Path (Join-Path $out 'SHA256SUMS') -Encoding ascii
+          [ordered]@{
+            artifact = (Split-Path $package -Leaf)
+            profile = 'store'
+            target = 'x86_64-pc-windows-msvc'
+            package_version = '${{ inputs.package_version }}'
+            minimum_windows_version = '${{ inputs.minimum_windows_version }}'
+            source_commit = '${{ github.sha }}'
+            workflow = '${{ github.workflow }}'
+            run_id = '${{ github.run_id }}'
+            purpose = '${{ inputs.purpose }}'
+            sha256 = $hash
+            bytes = (Get-Item -LiteralPath $package).Length
+          } | ConvertTo-Json | Set-Content -Path (Join-Path $out 'build-provenance.json') -Encoding utf8
+      - name: Upload Store MSIX artifact
+        if: success()
+        uses: actions/upload-artifact@v4
         with:
-          name: nd-mediaflow-windows-store-${{ github.sha }}
-          path: ${{ runner.temp }}/ND-MediaFlow-${{ inputs.package_version }}-x64.msix
+          name: nd-mediaflow-${{ inputs.purpose }}-windows-store-${{ github.run_id }}
+          path: ${{ runner.temp }}/nd-mediaflow-windows-store
           if-no-files-found: error
+          retention-days: 7

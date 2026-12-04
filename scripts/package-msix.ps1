@@ -4,6 +4,7 @@ param(
   [Parameter(Mandatory = $true)][string]$PackageVersion,
   [Parameter(Mandatory = $true)][string]$MinimumWindowsVersion,
   [Parameter(Mandatory = $true)][string]$Output,
+  [string]$MakeAppxPath,
   [string]$Staging = "$env:RUNNER_TEMP\nd-mediaflow-msix"
 )
 
@@ -12,7 +13,12 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $dist = Join-Path $repo 'dist'
 $runtime = Join-Path $repo 'src-tauri\binaries'
 $template = Join-Path $repo 'packaging\windows\msix\AppxManifest.xml.in'
-$makeAppx = Get-Command MakeAppx.exe -ErrorAction SilentlyContinue
+$makeAppx = if ($MakeAppxPath) {
+  if (-not (Test-Path -LiteralPath $MakeAppxPath -PathType Leaf)) { throw "Resolved MakeAppx.exe was not found: $MakeAppxPath" }
+  Get-Item -LiteralPath $MakeAppxPath
+} else {
+  Get-Command MakeAppx.exe -ErrorAction SilentlyContinue
+}
 if (-not $makeAppx) { throw 'MakeAppx.exe is required on the Windows packaging runner.' }
 if (-not (Test-Path $Executable)) { throw "Store executable not found: $Executable" }
 if (-not (Test-Path $dist)) { throw 'Frontend dist directory is missing.' }
