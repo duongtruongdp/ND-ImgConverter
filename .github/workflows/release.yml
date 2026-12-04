@@ -1,9 +1,6 @@
 name: "Release App"
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       artifact_label:
