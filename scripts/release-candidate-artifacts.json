@@ -1,4 +1,6 @@
 {
+  "originalWorkflowRunId": "47271149480",
+  "applicationSourceSha": "a005997b06a3dcce1376f38999418452fb06f734",
   "arm64": {
     "artifactId": "15811668791",
     "name": "nd-image-converter-aarch64-apple-darwin-a005997b06a3dcce1376f38999418452fb06f734",

@@ -24,21 +24,49 @@ on:
         required: true
         default: "15812046692"
 
+  push:
+    branches:
+      - m4.4-production-trust-bootstrap
+    paths:
+      - '.github/workflows/package-release-candidate.yml'
+
 permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: release-candidate-packaging-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   package:
+    if: >-
+      github.ref_type == 'branch' &&
+      github.ref == 'refs/heads/m4.4-production-trust-bootstrap' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout packaging source
         uses: actions/checkout@v4
 
+      - name: Resolve locked packaging provenance
+        id: provenance
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ORIGINAL_RUN_ID: ${{ inputs.original_run_id }}
+          INPUT_APPLICATION_SOURCE_SHA: ${{ inputs.application_source_sha }}
+          INPUT_ARM_ARTIFACT_ID: ${{ inputs.arm_artifact_id }}
+          INPUT_INTEL_ARTIFACT_ID: ${{ inputs.intel_artifact_id }}
+          INPUT_WINDOWS_ARTIFACT_ID: ${{ inputs.windows_artifact_id }}
+        run: |
+          set -euo pipefail
+          node scripts/resolve-packaging-provenance.mjs scripts/release-candidate-artifacts.json
+
       - name: Verify packaging checkpoint boundary
         shell: bash
         env:
-          APPLICATION_SOURCE_SHA: ${{ inputs.application_source_sha }}
+          APPLICATION_SOURCE_SHA: ${{ steps.provenance.outputs.application_source_sha }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD^1)" = "$APPLICATION_SOURCE_SHA"
@@ -60,8 +88,8 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.original_run_id }}
-          artifact-ids: ${{ inputs.arm_artifact_id }}
+          run-id: ${{ steps.provenance.outputs.original_run_id }}
+          artifact-ids: ${{ steps.provenance.outputs.arm_artifact_id }}
           path: release-inputs
           merge-multiple: false
 
@@ -70,8 +98,8 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.original_run_id }}
-          artifact-ids: ${{ inputs.intel_artifact_id }}
+          run-id: ${{ steps.provenance.outputs.original_run_id }}
+          artifact-ids: ${{ steps.provenance.outputs.intel_artifact_id }}
           path: release-inputs
           merge-multiple: false
 
@@ -80,16 +108,16 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.original_run_id }}
-          artifact-ids: ${{ inputs.windows_artifact_id }}
+          run-id: ${{ steps.provenance.outputs.original_run_id }}
+          artifact-ids: ${{ steps.provenance.outputs.windows_artifact_id }}
           path: release-inputs
           merge-multiple: false
 
       - name: Build and validate simplified distribution packages
         shell: bash
         env:
-          APPLICATION_SOURCE_SHA: ${{ inputs.application_source_sha }}
-          ORIGINAL_RUN_ID: ${{ inputs.original_run_id }}
+          APPLICATION_SOURCE_SHA: ${{ steps.provenance.outputs.application_source_sha }}
+          ORIGINAL_RUN_ID: ${{ steps.provenance.outputs.original_run_id }}
         run: |
           set -euo pipefail
           python scripts/package-distribution.py \
@@ -109,6 +137,7 @@ jobs:
             echo "== $archive =="
             unzip -Z1 "$archive"
           done
+          node scripts/test-packaging-provenance.mjs
           python scripts/test-distribution-packaging.py
 
       - name: Upload final release-candidate artifacts

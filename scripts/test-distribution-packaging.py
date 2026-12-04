@@ -16,6 +16,12 @@ SPEC.loader.exec_module(package_distribution)
 
 def main() -> None:
     repo = Path(__file__).resolve().parents[1]
+    locked = json.loads((repo / "scripts/release-candidate-artifacts.json").read_text(encoding="utf-8"))
+    assert locked["originalWorkflowRunId"] == "47271149480"
+    assert locked["applicationSourceSha"] == "a005997b06a3dcce1376f38999418452fb06f734"
+    assert locked["arm64"]["artifactId"] == "15811668791"
+    assert locked["intel"]["artifactId"] == "15811794901"
+    assert locked["windows"]["artifactId"] == "15812046692"
     specs = package_distribution.PLATFORMS
     with tempfile.TemporaryDirectory(prefix="nd-packaging-test-") as temp:
         root = Path(temp)
