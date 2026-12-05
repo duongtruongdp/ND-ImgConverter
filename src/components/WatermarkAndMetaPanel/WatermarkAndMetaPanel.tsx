@@ -10,18 +10,18 @@ import {
   Eye
 } from 'lucide-react';
 import { openNativeDialog } from '../ui/nativeDialog';
-import { useTranslation } from '../../i18n';
+import { useTranslation, type TranslationKey } from '../../i18n';
 
-const POSITIONS: { id: WatermarkPosition; label: string }[] = [
-  { id: 'TopLeft', label: 'TL' },
-  { id: 'TopCenter', label: 'TC' },
-  { id: 'TopRight', label: 'TR' },
-  { id: 'CenterLeft', label: 'CL' },
-  { id: 'Center', label: 'C' },
-  { id: 'CenterRight', label: 'CR' },
-  { id: 'BottomLeft', label: 'BL' },
-  { id: 'BottomCenter', label: 'BC' },
-  { id: 'BottomRight', label: 'BR' },
+const POSITIONS: { id: WatermarkPosition; translationKey: TranslationKey }[] = [
+  { id: 'TopLeft', translationKey: 'watermark.positionTopLeft' },
+  { id: 'TopCenter', translationKey: 'watermark.positionTopCenter' },
+  { id: 'TopRight', translationKey: 'watermark.positionTopRight' },
+  { id: 'CenterLeft', translationKey: 'watermark.positionCenterLeft' },
+  { id: 'Center', translationKey: 'watermark.positionCenter' },
+  { id: 'CenterRight', translationKey: 'watermark.positionCenterRight' },
+  { id: 'BottomLeft', translationKey: 'watermark.positionBottomLeft' },
+  { id: 'BottomCenter', translationKey: 'watermark.positionBottomCenter' },
+  { id: 'BottomRight', translationKey: 'watermark.positionBottomRight' },
 ];
 
 export const WatermarkAndMetaPanel: React.FC = () => {
@@ -65,19 +65,19 @@ export const WatermarkAndMetaPanel: React.FC = () => {
   return (
     <div 
       onClick={(e) => e.stopPropagation()} 
-      className="w-[380px] bg-[#12151b] border border-zinc-800 rounded-2xl p-4 shadow-2xl backdrop-blur-2xl text-zinc-300 space-y-4 select-none"
+      role="dialog"
+      aria-label={t('watermark.menuLabel')}
+      className="theme-surface-elevated w-[380px] border rounded-2xl p-3 shadow-2xl backdrop-blur-2xl theme-text-secondary space-y-3 select-none"
     >
       {/* 1. Strip Metadata Toggle */}
       <div 
-        className="flex items-center justify-between pb-3 border-b border-zinc-800/80 cursor-pointer"
+        className="flex items-center justify-between pb-2 border-b cursor-pointer"
         onClick={() => setStripMetadata(!stripMetadata)}
+        title={stripMetadata ? t('watermark.stripMetadataDescription') : t('watermark.metadataPreservationNotice')}
       >
-        <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5">
           <ShieldCheck className={`w-4 h-4 ${stripMetadata ? 'text-emerald-400' : 'text-zinc-500'}`} />
-          <div>
-            <div className="text-xs font-semibold text-zinc-100">{t('watermark.stripMetadata')}</div>
-            <div className="text-[10px] text-zinc-500">{t('watermark.stripMetadataDescription')}</div>
-          </div>
+          <div className="text-xs font-semibold theme-text-primary">{t('watermark.stripMetadata')}</div>
         </div>
         <button
           type="button"
@@ -85,6 +85,8 @@ export const WatermarkAndMetaPanel: React.FC = () => {
             e.stopPropagation();
             setStripMetadata(!stripMetadata);
           }}
+          aria-label={t('watermark.stripMetadata')}
+          aria-pressed={stripMetadata}
           className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
             stripMetadata ? 'bg-blue-600' : 'bg-zinc-700'
           }`}
@@ -102,12 +104,9 @@ export const WatermarkAndMetaPanel: React.FC = () => {
         className="flex items-center justify-between cursor-pointer"
         onClick={() => setWatermark({ ...watermark, enabled: !watermark.enabled })}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5" title={t('watermark.overlayDescription')}>
           <Sparkles className={`w-4 h-4 ${watermark.enabled ? 'text-blue-400' : 'text-zinc-500'}`} />
-          <div>
-            <div className="text-xs font-semibold text-zinc-100">{t('watermark.overlay')}</div>
-            <div className="text-[10px] text-zinc-500">{t('watermark.overlayDescription')}</div>
-          </div>
+          <div className="text-xs font-semibold theme-text-primary">{t('watermark.overlay')}</div>
         </div>
         <button
           type="button"
@@ -115,6 +114,8 @@ export const WatermarkAndMetaPanel: React.FC = () => {
             e.stopPropagation();
             setWatermark({ ...watermark, enabled: !watermark.enabled });
           }}
+          aria-label={t('watermark.overlay')}
+          aria-pressed={watermark.enabled}
           className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
             watermark.enabled ? 'bg-blue-600' : 'bg-zinc-700'
           }`}
@@ -129,17 +130,16 @@ export const WatermarkAndMetaPanel: React.FC = () => {
 
       {/* 3. Detailed Controls + Interactive Live Preview */}
       {watermark.enabled && (
-        <div className="pt-2 space-y-3.5 border-t border-zinc-800/80 animate-in fade-in zoom-in-95 duration-150">
+          <div className="pt-2 space-y-3 border-t animate-in fade-in zoom-in-95 duration-150">
           
           {/* Live Mini Preview Box */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] uppercase font-semibold tracking-wider text-zinc-400 flex items-center gap-1">
+              <span className="text-[10px] uppercase font-semibold tracking-wider theme-text-muted flex items-center gap-1">
                 <Eye className="w-3 h-3 text-blue-400" /> {t('watermark.preview')}
               </span>
-              <span className="text-[10px] text-zinc-500 font-mono">16:9 Canvas</span>
             </div>
-            <div className={`w-full h-28 bg-[#090a0d] border border-zinc-700/60 rounded-xl relative flex overflow-hidden ${getPreviewAlignment()}`}>
+            <div className={`w-full h-28 bg-zinc-950 border border-zinc-700/60 rounded-xl relative flex overflow-hidden ${getPreviewAlignment()}`}>
               {/* Background Mockup Grid */}
               <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#3b82f6_1px,transparent_1px)] [background-size:12px_12px] pointer-events-none" />
               
@@ -159,11 +159,11 @@ export const WatermarkAndMetaPanel: React.FC = () => {
           </div>
 
           {/* Mode Switch: Text vs Logo */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-[#181b22] rounded-xl border border-zinc-800">
+          <div className="grid grid-cols-2 gap-1 p-1 theme-surface-control rounded-xl border">
             <button
               onClick={() => setWatermark({ ...watermark, isText: true })}
               className={`flex items-center justify-center gap-1.5 py-1 text-[11px] font-medium rounded-lg transition-all cursor-pointer ${
-                watermark.isText ? 'bg-blue-600 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
+                watermark.isText ? 'bg-blue-600 text-white shadow-sm' : 'theme-text-muted hover:theme-text-primary'
               }`}
             >
               <Type className="w-3 h-3" /> {t('watermark.text')}
@@ -171,7 +171,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
             <button
               onClick={() => setWatermark({ ...watermark, isText: false })}
               className={`flex items-center justify-center gap-1.5 py-1 text-[11px] font-medium rounded-lg transition-all cursor-pointer ${
-                !watermark.isText ? 'bg-blue-600 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
+                !watermark.isText ? 'bg-blue-600 text-white shadow-sm' : 'theme-text-muted hover:theme-text-primary'
               }`}
             >
               <ImageIcon className="w-3 h-3" /> {t('watermark.logo')}
@@ -185,7 +185,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
               value={watermark.textContent}
               onChange={(e) => setWatermark({ ...watermark, textContent: e.target.value })}
                 placeholder={t('watermark.textPlaceholder')}
-              className="w-full bg-[#161920] border border-zinc-700/80 rounded-xl px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-blue-500 font-sans"
+              className="theme-surface-control w-full border rounded-xl px-2.5 py-1.5 text-xs theme-text-primary placeholder-zinc-500 outline-none focus:border-blue-500 font-sans"
             />
           ) : (
             <div className="flex items-center gap-1.5">
@@ -193,11 +193,11 @@ export const WatermarkAndMetaPanel: React.FC = () => {
                 type="text"
                 readOnly
                 value={watermark.imagePath ? watermark.imagePath.split('/').pop() : t('watermark.noLogo')}
-                className="flex-1 bg-[#161920] border border-zinc-700/80 rounded-xl px-2.5 py-1.5 text-xs text-zinc-400 truncate outline-none font-mono"
+                className="theme-surface-control flex-1 border rounded-xl px-2.5 py-1.5 text-xs theme-text-muted truncate outline-none font-mono"
               />
               <button
                 onClick={handleSelectImage}
-                className="h-8 px-2.5 bg-[#202530] hover:bg-zinc-700 text-zinc-200 text-xs rounded-xl flex items-center gap-1 border border-zinc-700 transition cursor-pointer"
+                className="theme-surface-control h-8 px-2.5 text-xs rounded-xl flex items-center gap-1 border transition cursor-pointer"
               >
                 <FolderOpen className="w-3 h-3" /> {t('common.browse')}
               </button>
@@ -208,19 +208,21 @@ export const WatermarkAndMetaPanel: React.FC = () => {
           <div className="grid grid-cols-2 gap-3 pt-1">
             {/* 9-Point Grid */}
             <div className="flex flex-col justify-between">
-              <span className="text-[10px] uppercase font-semibold tracking-wider text-zinc-500">{t('watermark.anchor')}</span>
-              <div className="grid grid-cols-3 gap-1 w-24 p-1 bg-[#161920] rounded-xl border border-zinc-800">
+              <span className="text-[10px] uppercase font-semibold tracking-wider theme-text-muted">{t('watermark.anchor')}</span>
+              <div className="grid grid-cols-3 gap-1 w-24 p-1 theme-surface-control rounded-xl border">
                 {POSITIONS.map((pos) => (
                   <button
                     key={pos.id}
                     onClick={() => setWatermark({ ...watermark, position: pos.id })}
-                    className={`h-6 text-[9px] font-bold rounded-md flex items-center justify-center transition-all cursor-pointer ${
+                    aria-label={t(pos.translationKey)}
+                    title={t(pos.translationKey)}
+                    className={`h-6 rounded-md flex items-center justify-center transition-all cursor-pointer ${
                       watermark.position === pos.id
                         ? 'bg-blue-600 text-white shadow-sm'
-                        : 'bg-[#1e222b] text-zinc-400 hover:text-zinc-200'
+                        : 'theme-option theme-text-muted hover:theme-text-primary'
                     }`}
                   >
-                    {pos.label}
+                    <span aria-hidden="true" className={`h-2 w-2 rounded-full border ${watermark.position === pos.id ? 'border-white bg-white' : 'border-current'}`} />
                   </button>
                 ))}
               </div>
@@ -229,7 +231,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
             {/* Scale & Opacity */}
             <div className="space-y-2">
               <div>
-                <div className="flex justify-between text-[10px] text-zinc-400 mb-0.5 font-medium">
+                <div className="flex justify-between text-[10px] theme-text-muted mb-0.5 font-medium">
                   <span>{t('watermark.scale')}</span>
                   <span className="text-blue-400 font-mono">{watermark.scalePercent}%</span>
                 </div>
@@ -239,12 +241,13 @@ export const WatermarkAndMetaPanel: React.FC = () => {
                   max="35"
                   value={watermark.scalePercent}
                   onChange={(e) => setWatermark({ ...watermark, scalePercent: Number(e.target.value) })}
+                  style={{ '--slider-progress': `${((watermark.scalePercent - 5) / 30) * 100}%` } as React.CSSProperties}
                   className="app-shared-slider w-full"
                 />
               </div>
 
               <div>
-                <div className="flex justify-between text-[10px] text-zinc-400 mb-0.5 font-medium">
+                <div className="flex justify-between text-[10px] theme-text-muted mb-0.5 font-medium">
                   <span>{t('watermark.opacity')}</span>
                   <span className="text-blue-400 font-mono">{Math.round(watermark.opacity * 100)}%</span>
                 </div>
@@ -255,6 +258,7 @@ export const WatermarkAndMetaPanel: React.FC = () => {
                   step="0.05"
                   value={watermark.opacity}
                   onChange={(e) => setWatermark({ ...watermark, opacity: Number(e.target.value) })}
+                  style={{ '--slider-progress': `${((watermark.opacity - 0.1) / 0.9) * 100}%` } as React.CSSProperties}
                   className="app-shared-slider w-full"
                 />
               </div>

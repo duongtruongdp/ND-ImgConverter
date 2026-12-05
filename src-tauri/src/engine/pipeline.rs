@@ -9,12 +9,12 @@ use image::{
     codecs::tiff::TiffEncoder,
     codecs::tga::TgaEncoder,
     imageops::FilterType, 
-    DynamicImage, ImageReader, ImageBuffer, Rgba, RgbImage
+    DynamicImage, ImageDecoder, ImageReader, ImageBuffer, Rgba, RgbImage
 };
 use webp::Encoder as WebpEncoder;
 
-use crate::engine::color::apply_color_transform;
-use crate::engine::metadata::extract_exif_info;
+use crate::engine::color::{apply_color_transform, output_icc_profile};
+use crate::engine::metadata::{describe_color_profile, embed_icc_profile, enforce_strip_metadata, extract_embedded_icc, extract_exif_info, preserve_source_metadata};
 use crate::engine::resize::apply_resize;
 use crate::errors::EngineError;
 use crate::models::conversion::{ConversionOptions, ConversionResult, ImageMetadata, OutputFormat, TargetColorSpace};
@@ -254,8 +254,16 @@ pub fn decode_any_image(input_path: &Path) -> Result<DynamicImage, EngineError> 
     let reader = ImageReader::open(input_path)?
         .with_guessed_format()
         .map_err(|e| EngineError::DecodeFailed(e.to_string()))?;
-
-    reader.decode().map_err(|e| EngineError::DecodeFailed(e.to_string()))
+    let mut decoder = reader
+        .into_decoder()
+        .map_err(|e| EngineError::DecodeFailed(e.to_string()))?;
+    let orientation = decoder
+        .orientation()
+        .map_err(|e| EngineError::DecodeFailed(e.to_string()))?;
+    let mut image = DynamicImage::from_decoder(decoder)
+        .map_err(|e| EngineError::DecodeFailed(e.to_string()))?;
+    image.apply_orientation(orientation);
+    Ok(image)
 }
 
 pub fn process_single_image(
@@ -273,12 +281,17 @@ pub fn process_single_image(
     }
 
     // 1. Decode
+    // ICC extraction is best-effort for formats whose decoder does not expose an
+    // embedded profile (for example the existing HEIC fallback path). A malformed
+    // profile is still rejected by the color-transform boundary when selected.
+    let source_icc = extract_embedded_icc(input_path).unwrap_or(None);
     let mut current_img = decode_any_image(input_path)?;
 
     // 2. Watermark Overlay
     if let Some(ref wm_config) = options.watermark {
         if wm_config.enabled {
-            let _ = crate::watermark::apply_watermark(&mut current_img, wm_config);
+            crate::watermark::apply_watermark(&mut current_img, wm_config)
+                .map_err(|error| EngineError::EncodeFailed(format!("Watermark processing failed: {error}")))?;
         }
     }
 
@@ -287,7 +300,10 @@ pub fn process_single_image(
 
     // 4. Color Transform
     let target_color_space = options.color_space.clone().unwrap_or(TargetColorSpace::Srgb);
-    let processed_img = apply_color_transform(resized_img, &target_color_space, None);
+    let processed_img = apply_color_transform(resized_img, &target_color_space, source_icc.as_deref())
+        .map_err(|error| EngineError::EncodeFailed(format!("Color transformation failed: {error}")))?;
+    let output_icc = output_icc_profile(&target_color_space, source_icc.as_deref())
+        .map_err(|error| EngineError::EncodeFailed(format!("Output color profile failed: {error}")))?;
 
     // 5. Locate the file storage path
     let parent_dir = if let Some(ref dir) = options.output_directory {
@@ -415,6 +431,19 @@ pub fn process_single_image(
         | OutputFormat::Ktx | OutputFormat::Pvr | OutputFormat::Astc => unreachable!("unsupported output format was rejected above"),
     }
 
+    if options.strip_metadata.unwrap_or(true) {
+        enforce_strip_metadata(&output_path, &options.format)
+            .map_err(|error| EngineError::EncodeFailed(format!("Metadata sanitization failed: {error}")))?;
+    } else {
+        preserve_source_metadata(input_path, &output_path, &options.format, (processed_img.width(), processed_img.height()))
+            .map_err(|error| EngineError::EncodeFailed(format!("Metadata preservation failed: {error}")))?;
+    }
+
+    if let Some(profile) = output_icc.as_deref() {
+        embed_icc_profile(&output_path, &options.format, profile)
+            .map_err(|error| EngineError::EncodeFailed(format!("Output color profile embedding failed: {error}")))?;
+    }
+
     let output_size = std::fs::metadata(&output_path)?.len();
 
     Ok(ConversionResult {
@@ -459,7 +488,7 @@ pub fn get_image_metadata(input_path_str: &str) -> Result<ImageMetadata, EngineE
         size: file_size,
         thumbnail_base64,
         format_name,
-        color_profile: Some("sRGB / Rec.709".to_string()),
+        color_profile: Some(describe_color_profile(path)),
         camera_model: exif_meta.camera_model,
         lens_model: exif_meta.lens_model,
         iso: exif_meta.iso,
@@ -467,4 +496,148 @@ pub fn get_image_metadata(input_path_str: &str) -> Result<ImageMetadata, EngineE
         exposure_time: exif_meta.exposure_time,
         has_gps: exif_meta.has_gps,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::process_single_image;
+    use crate::engine::metadata::extract_embedded_icc;
+    use crate::models::conversion::{ConversionOptions, OutputFormat, TargetColorSpace};
+    use image::{DynamicImage, GenericImageView, ImageReader, RgbImage};
+
+    fn options(format: OutputFormat, output_directory: &str) -> ConversionOptions {
+        ConversionOptions {
+            format,
+            quality: 90,
+            resize_mode: None,
+            target_width: None,
+            scale_percentage: None,
+            maintain_aspect_ratio: Some(true),
+            output_directory: Some(output_directory.to_string()),
+            color_space: Some(TargetColorSpace::Srgb),
+            strip_metadata: Some(true),
+            watermark: None,
+        }
+    }
+
+    #[test]
+    fn encoded_jpeg_png_and_webp_outputs_have_valid_srgb_profiles() {
+        let directory = std::env::temp_dir().join(format!("nd-mediaflow-r10-pipeline-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("fixture.png");
+        DynamicImage::ImageRgb8(RgbImage::from_fn(3, 2, |x, y| {
+            image::Rgb([(x * 80) as u8, (y * 120) as u8, 210])
+        }))
+        .save(&source)
+        .unwrap();
+
+        for format in [OutputFormat::Jpeg, OutputFormat::Png, OutputFormat::Webp] {
+            let result = process_single_image(source.to_str().unwrap(), &options(format, directory.to_str().unwrap())).unwrap();
+            let output = std::path::Path::new(&result.output_path);
+            assert!(output.is_file() && result.output_size > 0);
+            let profile = extract_embedded_icc(output).unwrap().expect("output ICC profile");
+            assert!(lcms2::Profile::new_icc(&profile).is_ok());
+        }
+
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn r12_fixture_pipeline_roundtrip_and_orientation_smoke() {
+        let Ok(fixture_root) = std::env::var("ND_MEDIAFLOW_R12_FIXTURES") else {
+            eprintln!("skipping R12 fixture smoke test: ND_MEDIAFLOW_R12_FIXTURES is not set");
+            return;
+        };
+        let fixture_root = std::path::PathBuf::from(fixture_root);
+        let output_root = std::env::var("ND_MEDIAFLOW_R12_OUTPUT")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::env::temp_dir().join(format!("nd-mediaflow-r12-pipeline-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(&output_root);
+        std::fs::create_dir_all(&output_root).unwrap();
+
+        for (name, format, directory_name) in [
+            ("metadata-rich.jpg", OutputFormat::Jpeg, "jpeg"),
+            ("metadata-rich.png", OutputFormat::Png, "png"),
+            ("metadata-rich.webp", OutputFormat::Webp, "webp"),
+        ] {
+            for strip_metadata in [true, false] {
+                let directory = output_root.join(format!(
+                    "{}-{}",
+                    directory_name,
+                    if strip_metadata { "strip" } else { "preserve" }
+                ));
+                std::fs::create_dir_all(&directory).unwrap();
+                let result = process_single_image(
+                    fixture_root.join("input").join(name).to_str().unwrap(),
+                    &ConversionOptions {
+                        strip_metadata: Some(strip_metadata),
+                        ..options(format.clone(), directory.to_str().unwrap())
+                    },
+                )
+                .unwrap_or_else(|error| panic!("{name} strip={strip_metadata}: {error}"));
+                let output = std::path::Path::new(&result.output_path);
+                assert!(output.is_file() && result.output_size > 0);
+                let decoded = ImageReader::open(output)
+                    .unwrap()
+                    .with_guessed_format()
+                    .unwrap()
+                    .decode()
+                    .unwrap();
+                assert_eq!(decoded.dimensions(), (160, 100));
+            }
+        }
+
+        let adobe_rgb = fixture_root.join("input").join("adobe-rgb.jpg");
+        if adobe_rgb.is_file() {
+            let directory = output_root.join("icc-adobe-rgb-srgb");
+            std::fs::create_dir_all(&directory).unwrap();
+            let result = process_single_image(
+                adobe_rgb.to_str().unwrap(),
+                &ConversionOptions {
+                    format: OutputFormat::Png,
+                    strip_metadata: Some(false),
+                    ..options(OutputFormat::Png, directory.to_str().unwrap())
+                },
+            )
+            .expect("Adobe RGB to lossless PNG conversion should succeed");
+            assert!(std::path::Path::new(&result.output_path).is_file());
+        }
+
+        for orientation in 1..=8 {
+            for strip_metadata in [true, false] {
+                let directory = output_root.join(format!(
+                    "orientation-{orientation}-{}",
+                    if strip_metadata { "strip" } else { "preserve" }
+                ));
+                std::fs::create_dir_all(&directory).unwrap();
+                let result = process_single_image(
+                    fixture_root
+                        .join("orientation")
+                        .join(format!("ori-{orientation}.jpg"))
+                        .to_str()
+                        .unwrap(),
+                    &ConversionOptions {
+                        format: OutputFormat::Png,
+                        strip_metadata: Some(strip_metadata),
+                        ..options(OutputFormat::Png, directory.to_str().unwrap())
+                    },
+                )
+                .unwrap_or_else(|error| panic!("orientation={orientation} strip={strip_metadata}: {error}"));
+                let output = std::path::Path::new(&result.output_path);
+                let decoded = ImageReader::open(output)
+                    .unwrap()
+                    .with_guessed_format()
+                    .unwrap()
+                    .decode()
+                    .unwrap();
+                let expected_dimensions = if orientation >= 5 { (100, 160) } else { (160, 100) };
+                assert_eq!(decoded.dimensions(), expected_dimensions);
+            }
+        }
+
+        if std::env::var("ND_MEDIAFLOW_R12_OUTPUT").is_err() {
+            let _ = std::fs::remove_dir_all(output_root);
+        }
+    }
 }

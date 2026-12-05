@@ -25,13 +25,14 @@ import {
   GitBranch,
   MessageCircle,
   Scale,
-  Sun, Moon, Keyboard, CircleHelp, Power, Cpu, RefreshCw, Info
+  Sun, Moon, Keyboard, CircleHelp, Power, Cpu, RefreshCw, Info, Sparkles
 } from 'lucide-react';
 import { useFileStore } from './stores/fileStore';
 import { useSettingsStore, DEFAULT_PRESETS } from './stores/settingsStore';
 import { ComparisonModal } from './components/comparison/ComparisonModal';
 import { AutomationTab } from './components/automation/AutomationTab';
 import { QualityAnalyzerPill } from './components/analyzer/QualityAnalyzerPill';
+import { WatermarkAndMetaPanel } from './components/WatermarkAndMetaPanel/WatermarkAndMetaPanel';
 import { AppUpdatePanel, UpdateChecker } from './components/updater/UpdateChecker';
 import { VideoToGifTab } from './components/video/VideoToGifTab';
 import { gifPaletteColorsForQuality } from './components/video/gifQuality';
@@ -148,6 +149,8 @@ export default function App() {
   const [progress, setProgress] = useState({ completed: 0, total: 0 });
   const [selectedComparisonItem, setSelectedComparisonItem] = useState<ImageItem | null>(null);
   const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
+  const [isColorSpaceMenuOpen, setIsColorSpaceMenuOpen] = useState(false);
+  const [isWatermarkMenuOpen, setIsWatermarkMenuOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isShortcutReferenceOpen, setIsShortcutReferenceOpen] = useState(false);
   const [isAppMenuOpen, setIsAppMenuOpen] = useState(false);
@@ -155,6 +158,9 @@ export default function App() {
   const localizedAbout = aboutCopy(settings.language);
   
   const formatMenuRef = useRef<HTMLDivElement>(null);
+  const colorSpaceMenuRef = useRef<HTMLDivElement>(null);
+  const watermarkMenuRef = useRef<HTMLDivElement>(null);
+  const watermarkButtonRef = useRef<HTMLButtonElement>(null);
   const appMenuRef = useRef<HTMLDivElement>(null);
   const appMenuButtonRef = useRef<HTMLButtonElement>(null);
   const aboutCloseButtonRef = useRef<HTMLButtonElement>(null);
@@ -167,6 +173,7 @@ export default function App() {
 
   useEffect(() => {
     setIsFormatMenuOpen(false);
+    setIsColorSpaceMenuOpen(false);
   }, [currentTab]);
 
   useEffect(() => {
@@ -408,7 +415,9 @@ export default function App() {
           scalePercentage: Number(settings.scalePercentage) || undefined,
           maintainAspectRatio: settings.maintainAspectRatio,
           outputDirectory: settings.outputDirectory || null,
-          colorSpace: 'srgb',
+          colorSpace: settings.colorSpace,
+          stripMetadata: settings.stripMetadata,
+          watermark: settings.watermark,
         },
       });
     } catch (err) {
@@ -445,16 +454,35 @@ export default function App() {
     }
   };
 
-  // Close popover Format
+  // Close Image workspace popovers on outside click or Escape.
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (formatMenuRef.current && !formatMenuRef.current.contains(e.target as Node)) {
         setIsFormatMenuOpen(false);
       }
+      if (colorSpaceMenuRef.current && !colorSpaceMenuRef.current.contains(e.target as Node)) {
+        setIsColorSpaceMenuOpen(false);
+      }
+      if (watermarkMenuRef.current && !watermarkMenuRef.current.contains(e.target as Node)) {
+        setIsWatermarkMenuOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isFormatMenuOpen) setIsFormatMenuOpen(false);
+      if (isColorSpaceMenuOpen) setIsColorSpaceMenuOpen(false);
+      if (isWatermarkMenuOpen) {
+        setIsWatermarkMenuOpen(false);
+        watermarkButtonRef.current?.focus();
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isFormatMenuOpen, isColorSpaceMenuOpen, isWatermarkMenuOpen]);
 
   useShortcutHandlers('converter', {
     'general.openFiles': () => void handleSelectFiles(),
@@ -832,8 +860,69 @@ export default function App() {
                 )}
               </div>
 
+              {/* Color Space Popover */}
+              <div className="relative" ref={colorSpaceMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsColorSpaceMenuOpen((open) => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={isColorSpaceMenuOpen}
+                  title={t('settings.colorSpace')}
+                  className="h-8 px-3 rounded-xl theme-surface-control hover:theme-surface-elevated border text-xs font-medium flex items-center gap-2 transition cursor-pointer shadow-sm"
+                >
+                  <span className="theme-text-muted font-normal">{t('settings.colorSpace')}</span>
+                  <span className="font-semibold text-blue-400">{settings.colorSpace === 'original' ? t('settings.preserveSource') : t('settings.srgb')}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 theme-text-muted transition-transform duration-200 ${isColorSpaceMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {isColorSpaceMenuOpen && (
+                  <div className="theme-surface-elevated absolute bottom-11 left-0 z-50 w-52 rounded-2xl border p-2 shadow-2xl">
+                    {(['original', 'srgb'] as const).map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={settings.colorSpace === value}
+                        onClick={() => { settings.setColorSpace(value); setIsColorSpaceMenuOpen(false); }}
+                        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition ${settings.colorSpace === value ? 'bg-blue-600 text-white' : 'theme-text-secondary hover:bg-blue-500/10'}`}
+                      >
+                        <span>{value === 'original' ? t('settings.preserveSource') : t('settings.srgb')}</span>
+                        {settings.colorSpace === value && <CheckCircle2 className="h-3.5 w-3.5" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Quality Analyzer */}
               <QualityAnalyzerPill />
+
+              {/* Watermark & Metadata Popover */}
+              <div className="relative" ref={watermarkMenuRef}>
+                <button
+                  ref={watermarkButtonRef}
+                  type="button"
+                  onClick={() => setIsWatermarkMenuOpen((open) => !open)}
+                  aria-haspopup="dialog"
+                  aria-expanded={isWatermarkMenuOpen}
+                  aria-label={t('watermark.menuLabel')}
+                  title={t('watermark.menuLabel')}
+                  className={`h-8 px-3 rounded-xl border text-xs font-medium flex items-center gap-2 transition cursor-pointer shadow-sm ${
+                    settings.watermark.enabled
+                      ? 'bg-blue-600/15 border-blue-500/50 text-blue-400'
+                      : 'theme-surface-control hover:theme-surface-elevated theme-text-secondary'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{t('watermark.menuLabel')}</span>
+                  {settings.watermark.enabled && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
+                </button>
+
+                {isWatermarkMenuOpen && (
+                  <div className="absolute bottom-11 left-0 z-50">
+                    <WatermarkAndMetaPanel />
+                  </div>
+                )}
+              </div>
 
               {/* Resize Pill */}
               <div className="h-8 p-0.5 rounded-xl bg-[#171a21] border border-zinc-800 flex items-center gap-0.5 shadow-sm">

@@ -104,7 +104,7 @@ export const useSettingsStore = create<SettingsState>()(
       watermark: {
         enabled: false,
         isText: true,
-        textContent: '© 2026 ND ImgConverter',
+        textContent: 'ND MediaFlow',
         imagePath: null,
         position: 'BottomRight',
         opacity: 0.8,

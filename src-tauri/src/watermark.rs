@@ -28,7 +28,7 @@ pub fn apply_watermark(
     if config.is_text {
         if let Some(text) = &config.text_content {
             if text.trim().is_empty() {
-                return Ok(());
+                return Err("Text watermark is enabled but its content is empty".into());
             }
 
             let mut rgba_img = base_img.to_rgba8();
@@ -62,33 +62,42 @@ pub fn apply_watermark(
 
             draw_text_mut(&mut rgba_img, color, x as i32, y as i32, scale, &font, text);
             *base_img = DynamicImage::ImageRgba8(rgba_img);
+        } else {
+            return Err("Text watermark is enabled but its content is missing".into());
         }
-    } else if let Some(logo_path) = &config.image_path {
-        if !logo_path.is_empty() {
-            if let Ok(logo) = image::open(logo_path) {
-                let target_w = (((base_w as f32) * (config.scale_percent / 100.0)) as u32).max(20);
-                let target_h = (((logo.height() as f32 / logo.width() as f32) * target_w as f32) as u32).max(20);
-
-                let resized_logo = logo.resize_exact(target_w, target_h, imageops::FilterType::Lanczos3);
-                let mut logo_rgba = resized_logo.to_rgba8();
-
-                for pixel in logo_rgba.pixels_mut() {
-                    pixel[3] = ((pixel[3] as f32) * config.opacity.clamp(0.0, 1.0)) as u8;
-                }
-
-                let margin = ((base_w.min(base_h) as f32) * 0.015).max(16.0) as u32;
-                let (x, y) = calculate_coordinates(
-                    &config.position,
-                    base_w,
-                    base_h,
-                    target_w,
-                    target_h,
-                    margin,
-                );
-
-                imageops::overlay(base_img, &logo_rgba, x as i64, y as i64);
-            }
+    } else {
+        let logo_path = config
+            .image_path
+            .as_deref()
+            .filter(|path| !path.trim().is_empty())
+            .ok_or_else(|| "Logo watermark is enabled but no logo file was selected".to_string())?;
+        let logo = image::open(logo_path)
+            .map_err(|error| format!("Could not decode logo watermark '{logo_path}': {error}"))?;
+        if logo.width() == 0 || logo.height() == 0 {
+            return Err("Logo watermark has invalid dimensions".into());
         }
+
+        let target_w = (((base_w as f32) * (config.scale_percent / 100.0)) as u32).max(20);
+        let target_h = (((logo.height() as f32 / logo.width() as f32) * target_w as f32) as u32).max(20);
+
+        let resized_logo = logo.resize_exact(target_w, target_h, imageops::FilterType::Lanczos3);
+        let mut logo_rgba = resized_logo.to_rgba8();
+
+        for pixel in logo_rgba.pixels_mut() {
+            pixel[3] = ((pixel[3] as f32) * config.opacity.clamp(0.0, 1.0)) as u8;
+        }
+
+        let margin = ((base_w.min(base_h) as f32) * 0.015).max(16.0) as u32;
+        let (x, y) = calculate_coordinates(
+            &config.position,
+            base_w,
+            base_h,
+            target_w,
+            target_h,
+            margin,
+        );
+
+        imageops::overlay(base_img, &logo_rgba, x as i64, y as i64);
     }
 
     Ok(())

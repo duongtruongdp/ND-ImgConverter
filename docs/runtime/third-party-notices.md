@@ -15,6 +15,8 @@ corresponding source and notice materials.
 | bgutil POT provider | v0.8.1 | Official GitHub release assets and immutable source tag | GPL-3.0-or-later; source and license file are pinned in `BGUTIL-POT-NOTICES.txt` | Bundled provider record verified |
 | bgutil yt-dlp plugin | v0.8.1 | Official GitHub ZIP asset | GPL-3.0-or-later and dependency notices | Hash metadata recorded; native Windows test pending |
 | PyInstaller environment | Python 3.15.2 / PyInstaller 6.22.3 | Hash-locked macOS build requirements | Preserve dependency notices; not an end-user dependency | Included provenance in gallery build manifest |
+| Little CMS Rust bindings and vendored library | `lcms2` 6.1.1 / `lcms2-sys` 4.0.7 | Cargo.lock and vendored crate sources | MIT; retain `LCMS2-NOTICES.txt` with both wrapper and vendored-library notices | Static linkage verified for the ARM64 R11 QA candidate |
+| Image metadata container support | `img-parts` 0.4.2 | Cargo.lock and vendored crate sources | MIT OR Apache-2.0; retain `IMG-PARTS-NOTICES.txt` | Used for portable JPEG/PNG/WebP EXIF, XMP and IPTC container preservation |
 
 The app includes component notices and the source-access index under
 `src-tauri/resources/`. The exact yt-dlp upstream dependency notice bundle is
