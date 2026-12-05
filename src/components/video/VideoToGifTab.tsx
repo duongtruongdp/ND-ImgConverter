@@ -358,7 +358,7 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
     if (videoRef.current) videoRef.current.currentTime = next;
   }, [video]);
 
-  const loadVideo = useCallback(async (path: string, selection?: Pick<GifQueueItem, 'inPoint' | 'outPoint' | 'width' | 'fps' | 'quality' | 'paletteColors' | 'outputDirectory'>, infoOverride?: VideoInfo, sourceId?: string) => {
+  const loadVideo = useCallback(async (path: string, selection?: Pick<GifQueueItem, 'inPoint' | 'outPoint' | 'width' | 'fps' | 'quality' | 'paletteColors' | 'outputDirectory'>, infoOverride?: VideoInfo, sourceId?: string, preserveGlobalSelection = false) => {
     setError(null); setMessage(''); setRenderSummary(null);
     try {
       const info = infoOverride ?? await invoke<VideoInfo>('probe_video', { path });
@@ -371,7 +371,7 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
       const restoredQuality = selection ? (selection.paletteColors == null ? clampGifQuality(selection.quality) : gifQualityForPaletteColors(selection.paletteColors, selection.quality)) : 80;
       setVideo(info); setActiveSourceId(resolvedSourceId); activeSourceIdRef.current = resolvedSourceId;
       setCurrentTime(restoredIn);
-      if (selection) {
+      if (selection && !preserveGlobalSelection) {
         selectionUserEdited.current = false;
         setSelectionRange({ start: restoredIn, end: restoredOut });
         setHasInMarker(true);
@@ -472,11 +472,11 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
     }
   };
 
-  const selectSource = useCallback(async (sourceId: string, localTime = 0) => {
+  const selectSource = useCallback(async (sourceId: string, localTime?: number) => {
     const source = sources.find((candidate) => candidate.id === sourceId);
     if (!source || source.status !== 'ready') return;
-    await loadVideo(source.path, { inPoint: source.inPoint, outPoint: source.outPoint, width, fps, quality, outputDirectory }, { ...source }, source.id);
-    if (localTime > 0) window.setTimeout(() => seek(localTime), 0);
+    await loadVideo(source.path, { inPoint: source.inPoint, outPoint: source.outPoint, width, fps, quality, outputDirectory }, { ...source }, source.id, true);
+    if (localTime !== undefined) window.setTimeout(() => seek(localTime), 0);
   }, [fps, loadVideo, outputDirectory, quality, seek, sources, width]);
 
   const moveSource = (sourceId: string, direction: -1 | 1) => {
@@ -558,7 +558,7 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
       } else {
         setError('Source order changed; the queued combined range remains preserved but is not shown as one continuous range.');
       }
-      await loadVideo(source.path, { width: item.width, fps: item.fps, quality: item.quality, paletteColors: item.paletteColors, outputDirectory: item.outputDirectory, inPoint: first.inPoint, outPoint: first.outPoint }, { ...source }, source.id);
+      await loadVideo(source.path, { width: item.width, fps: item.fps, quality: item.quality, paletteColors: item.paletteColors, outputDirectory: item.outputDirectory, inPoint: first.inPoint, outPoint: first.outPoint }, { ...source }, source.id, true);
       return;
     }
     if (item.sourceId) {
@@ -571,7 +571,7 @@ export const VideoToGifTab = ({ active = true }: { active?: boolean }) => {
           setHasOutMarker(item.outPoint > item.inPoint);
           setVisibleRange(selectionViewport({ inPoint: segment.start + item.inPoint, outPoint: segment.start + item.outPoint }, timelineDuration));
         }
-        await loadVideo(source.path, item, { ...source }, source.id); return;
+        await loadVideo(source.path, item, { ...source }, source.id, true); return;
       }
     }
     else if (!video || video.path !== item.sourcePath) { await loadVideo(item.sourcePath, item); return; }
