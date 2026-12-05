@@ -177,7 +177,7 @@ pub fn decode_any_image(input_path: &Path) -> Result<DynamicImage, EngineError> 
                 .unwrap_or(0);
             let temp_file = std::env::temp_dir().join(format!("nd_heic_{}.png", unique_id));
 
-            let status = std::process::Command::new("sips")
+            let status = crate::process::command("sips")
                 .args([
                     "-s", "format", "png",
                     input_path.to_str().unwrap_or(""),

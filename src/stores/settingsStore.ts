@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { OutputFormat, ResizeMode } from '../types/conversion';
-import { VideoCodec, VideoOutputFormat } from '../types/video';
+import { VideoAudioCodec, VideoCodec, VideoOutputFormat, VideoRateControl } from '../types/video';
 import type { Locale } from '../i18n/types';
 
 export type WatermarkPosition =
@@ -61,6 +61,13 @@ export interface ConversionSettings {
   videoAudio: boolean;
   videoForceCfr: boolean;
   videoTargetFps: string;
+  videoRateControl: VideoRateControl;
+  videoCrf: number;
+  videoBitrateKbps: number;
+  videoAudioCodec: VideoAudioCodec;
+  videoAudioBitrateKbps: number;
+  videoFastStart: boolean;
+  videoMaxHeight: number | null;
 }
 
 export interface SettingsState extends ConversionSettings {
@@ -77,7 +84,7 @@ export interface SettingsState extends ConversionSettings {
   setWatermark: (watermark: WatermarkConfig) => void;
   setTheme: (theme: 'dark' | 'light') => void;
   setLanguage: (language: Locale) => void;
-  setVideoProfile: (profile: Partial<Pick<ConversionSettings, 'videoOutputFormat' | 'videoCodec' | 'videoQuality' | 'videoAudio' | 'videoForceCfr' | 'videoTargetFps'>>) => void;
+  setVideoProfile: (profile: Partial<Pick<ConversionSettings, 'videoOutputFormat' | 'videoCodec' | 'videoQuality' | 'videoAudio' | 'videoForceCfr' | 'videoTargetFps' | 'videoRateControl' | 'videoCrf' | 'videoBitrateKbps' | 'videoAudioCodec' | 'videoAudioBitrateKbps' | 'videoFastStart' | 'videoMaxHeight'>>) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -111,6 +118,13 @@ export const useSettingsStore = create<SettingsState>()(
       videoAudio: true,
       videoForceCfr: false,
       videoTargetFps: '30',
+      videoRateControl: 'crf',
+      videoCrf: 48,
+      videoBitrateKbps: 4000,
+      videoAudioCodec: 'aac',
+      videoAudioBitrateKbps: 128,
+      videoFastStart: false,
+      videoMaxHeight: null,
 
       setFormat: (format) => set({ format, activePresetId: null }),
       setQuality: (quality) => set({ quality, activePresetId: null }),

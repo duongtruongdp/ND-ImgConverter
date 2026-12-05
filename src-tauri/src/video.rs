@@ -27,6 +27,8 @@ pub struct GifOptions {
     pub width: u32,
     pub fps: u32,
     pub quality: u8,
+    #[serde(default)]
+    pub palette_colors: Option<u16>,
     pub output_directory: Option<String>,
     pub output_filename: Option<String>,
     pub render_mode: Option<String>,
@@ -62,11 +64,29 @@ pub struct VideoConvertOptions {
     pub video_codec: String,
     pub quality: u8,
     pub audio: bool,
+    #[serde(default = "default_video_rate_control")]
+    pub rate_control: String,
+    #[serde(default = "default_video_crf")]
+    pub crf: u8,
+    #[serde(default)]
+    pub bitrate_kbps: Option<u32>,
+    #[serde(default = "default_audio_codec")]
+    pub audio_codec: String,
+    #[serde(default = "default_audio_bitrate")]
+    pub audio_bitrate_kbps: u32,
+    #[serde(default)]
+    pub fast_start: bool,
+    #[serde(default)]
+    pub max_height: Option<u32>,
     pub output_directory: Option<String>,
     pub force_cfr: bool,
     pub target_fps: Option<f64>,
     pub output_filename: Option<String>,
 }
+fn default_video_rate_control() -> String { "crf".into() }
+fn default_video_crf() -> u8 { 48 }
+fn default_audio_codec() -> String { "aac".into() }
+fn default_audio_bitrate() -> u32 { 128 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StillOptions {
@@ -94,7 +114,7 @@ pub(crate) fn tool(name: &str) -> Result<String, String> {
 }
 pub fn probe(path: &str) -> Result<VideoInfo, String> {
     let ffprobe = tool("ffprobe")?;
-    let out = Command::new(ffprobe)
+    let out = crate::process::command(ffprobe)
         .args([
             "-v",
             "error",
@@ -174,6 +194,7 @@ pub fn extract_still(options: StillOptions) -> Result<String, String> {
     };
     let dir = options
         .output_directory
+        .as_ref()
         .map(PathBuf::from)
         .unwrap_or_else(|| input.parent().unwrap_or(Path::new(".")).to_path_buf());
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -197,7 +218,7 @@ pub fn extract_still(options: StillOptions) -> Result<String, String> {
     };
     let quality = options.quality.clamp(1, 100);
     let ffmpeg = tool("ffmpeg")?;
-    let mut command = Command::new(ffmpeg);
+    let mut command = crate::process::command(ffmpeg);
     command.args([
         "-y",
         "-ss",
@@ -287,22 +308,22 @@ where
         options.out_point - options.in_point
     };
     let ffmpeg = tool("ffmpeg")?;
-    let mut command = Command::new(ffmpeg);
+    let mut command = crate::process::command(ffmpeg);
     command.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-y"]);
     let filter;
     if cross_source {
         let segments = options.source_segments.as_ref().unwrap();
-        filter = cross_source_filter(segments, options.canvas.as_ref().ok_or("Cross-source GIF is missing canvas settings")?, options.fps, options.quality)?;
+        filter = cross_source_filter(segments, options.canvas.as_ref().ok_or("Cross-source GIF is missing canvas settings")?, options.fps, options.quality, options.palette_colors)?;
         for segment in segments {
             command.args(["-i", &segment.source_path]);
         }
         command.args(["-filter_complex", &filter, "-map", "[gif]", "-loop", "0", "-f", "gif"]);
     } else {
         filter = format!(
-            "fps={},scale={}:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors={}[p];[s1][p]paletteuse=dither=sierra2_4a",
+            "fps={},scale=w='min({},iw)':h=-2:force_original_aspect_ratio=decrease:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors={}[p];[s1][p]paletteuse=dither=sierra2_4a",
             options.fps,
             options.width,
-            gif_palette_colors(options.quality)
+            resolve_palette_colors(options.palette_colors, options.quality)?
         );
         command.args([
             "-i",
@@ -383,6 +404,7 @@ fn cross_source_filter(
     canvas: &GifCanvasOptions,
     fps: u32,
     quality: u8,
+    palette_colors: Option<u16>,
 ) -> Result<String, String> {
     if segments.is_empty() {
         return Err("Cross-source GIF needs at least one source segment".into());
@@ -436,7 +458,7 @@ fn cross_source_filter(
     ));
     filters.push(format!(
         "[palette_source]palettegen=max_colors={}[palette]",
-        gif_palette_colors(quality)
+        resolve_palette_colors(palette_colors, quality)?
     ));
     filters.push(format!(
         "[gif_source][palette]paletteuse=dither=sierra2_4a[gif]"
@@ -454,7 +476,16 @@ fn parse_padding_color(value: &str) -> Result<String, String> {
 }
 
 fn gif_palette_colors(quality: u8) -> u32 {
-    32 + (quality.clamp(1, 100) as u32 * 224 / 100)
+    let normalized = quality.min(100) as f64;
+    (16.0 * 2.0_f64.powf(normalized / 25.0)).round().clamp(16.0, 256.0) as u32
+}
+
+fn resolve_palette_colors(requested: Option<u16>, quality: u8) -> Result<u32, String> {
+    let colors = requested.map(u32::from).unwrap_or_else(|| gif_palette_colors(quality));
+    if !(2..=256).contains(&colors) {
+        return Err("GIF palette colors must be between 2 and 256".into());
+    }
+    Ok(colors)
 }
 
 fn safe_gif_filename(filename: &str) -> Result<String, String> {
@@ -517,8 +548,8 @@ fn temporary_path(output: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::{
-        export, export_with_progress, gif_palette_colors, next_available_path, safe_gif_filename,
-        tool, GifOptions,
+        convert, export, export_with_progress, gif_palette_colors, next_available_path, resolve_palette_colors,
+        safe_gif_filename, tool, validate_video_options, GifOptions, VideoConvertOptions,
     };
     use std::path::Path;
     use std::process::Command;
@@ -532,11 +563,45 @@ mod tests {
     }
 
     #[test]
-    fn gif_quality_maps_to_a_bounded_palette() {
-        assert_eq!(gif_palette_colors(0), 34);
-        assert_eq!(gif_palette_colors(50), 144);
+    fn gif_quality_maps_to_the_shared_palette_contract() {
+        assert_eq!(gif_palette_colors(0), 16);
+        assert_eq!(gif_palette_colors(25), 32);
+        assert_eq!(gif_palette_colors(50), 64);
+        assert_eq!(gif_palette_colors(75), 128);
         assert_eq!(gif_palette_colors(100), 256);
         assert_eq!(gif_palette_colors(255), 256);
+    }
+
+    #[test]
+    fn explicit_gif_palette_colors_are_bounded() {
+        assert_eq!(resolve_palette_colors(Some(128), 80).unwrap(), 128);
+        assert_eq!(resolve_palette_colors(Some(256), 80).unwrap(), 256);
+        assert!(resolve_palette_colors(Some(257), 80).is_err());
+    }
+
+    #[test]
+    fn rejects_incompatible_video_preset_options() {
+        let base = VideoConvertOptions {
+            input_path: "input.mov".into(),
+            output_format: "mov".into(),
+            video_codec: "prores-422-hq".into(),
+            quality: 80,
+            audio: true,
+            rate_control: "crf".into(),
+            crf: 23,
+            bitrate_kbps: None,
+            audio_codec: "pcm_s24le".into(),
+            audio_bitrate_kbps: 0,
+            fast_start: false,
+            max_height: None,
+            output_directory: None,
+            force_cfr: false,
+            target_fps: None,
+            output_filename: None,
+        };
+        assert!(validate_video_options(&base).is_ok());
+        assert!(validate_video_options(&VideoConvertOptions { output_format: "mp4".into(), ..base.clone() }).is_err());
+        assert!(validate_video_options(&VideoConvertOptions { video_codec: "h264".into(), audio_codec: "pcm_s24le".into(), ..base }).is_err());
     }
 
     #[test]
@@ -582,7 +647,7 @@ mod tests {
         .into_iter()
         .map(|(name, source)| {
             let input = directory.join(name);
-            let generated = Command::new(&ffmpeg)
+            let generated = crate::process::command(&ffmpeg)
                 .args([
                     "-hide_banner",
                     "-loglevel",
@@ -620,6 +685,7 @@ mod tests {
                 width,
                 fps,
                 quality: 80,
+                palette_colors: None,
                 output_directory: Some(directory.to_string_lossy().into_owned()),
                 output_filename: Some(name.into()),
                 render_mode: None,
@@ -636,7 +702,8 @@ mod tests {
             .unwrap();
             let bytes = std::fs::read(&output).unwrap();
             assert!(bytes.starts_with(b"GIF8"), "output is not a GIF: {output}");
-            let probe = Command::new(&ffprobe)
+            let expected_width = super::probe(input.to_str().unwrap()).unwrap().width.min(width);
+            let probe = crate::process::command(&ffprobe)
                 .args([
                     "-v",
                     "error",
@@ -650,7 +717,7 @@ mod tests {
                 .unwrap();
             assert!(probe.status.success(), "FFprobe rejected output: {output}");
             let metadata: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
-            assert_eq!(metadata["streams"][0]["width"].as_u64(), Some(width as u64));
+            assert_eq!(metadata["streams"][0]["width"].as_u64(), Some(expected_width as u64));
             let duration = metadata["format"]["duration"]
                 .as_str()
                 .and_then(|value| value.parse::<f64>().ok())
@@ -682,6 +749,7 @@ mod tests {
                 width: 160,
                 fps: 10,
                 quality: 80,
+                palette_colors: None,
                 output_directory: Some(directory.to_string_lossy().into_owned()),
                 output_filename: Some("single-explicit-canvas.gif".into()),
                 render_mode: Some("cross-source".into()),
@@ -704,7 +772,7 @@ mod tests {
             cancel.clone(),
         )
         .unwrap();
-        let explicit_probe = Command::new(&ffprobe)
+        let explicit_probe = crate::process::command(&ffprobe)
             .args(["-v", "error", "-show_entries", "stream=width,height", "-of", "json", &explicit_canvas])
             .output()
             .unwrap();
@@ -727,6 +795,7 @@ mod tests {
                     width: 160,
                     fps: 10,
                     quality: 80,
+                    palette_colors: None,
                     output_directory: Some(directory.to_string_lossy().into_owned()),
                     output_filename: Some(name.into()),
                     render_mode: Some("cross-source".into()),
@@ -736,7 +805,7 @@ mod tests {
                 Arc::new(AtomicBool::new(false)),
             ).unwrap();
             assert!(std::fs::read(&combined).unwrap().starts_with(b"GIF8"));
-            let probe = Command::new(&ffprobe).args(["-v", "error", "-show_entries", "stream=width,height:format=duration", "-of", "json", &combined]).output().unwrap();
+            let probe = crate::process::command(&ffprobe).args(["-v", "error", "-show_entries", "stream=width,height:format=duration", "-of", "json", &combined]).output().unwrap();
             assert!(probe.status.success());
             let metadata: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
             assert_eq!(metadata["streams"][0]["width"].as_u64(), Some(160));
@@ -755,6 +824,7 @@ mod tests {
                 width: 80,
                 fps: 10,
                 quality: 80,
+                palette_colors: None,
                 output_directory: Some(directory.to_string_lossy().into_owned()),
                 output_filename: Some("clip one.gif".into()),
                 render_mode: None,
@@ -774,6 +844,7 @@ mod tests {
                 width: 80,
                 fps: 10,
                 quality: 80,
+                palette_colors: None,
                 output_directory: Some(directory.to_string_lossy().into_owned()),
                 output_filename: Some("failed.gif".into()),
                 render_mode: None,
@@ -794,6 +865,7 @@ mod tests {
                 width: 80,
                 fps: 10,
                 quality: 80,
+                palette_colors: None,
                 output_directory: Some(directory.to_string_lossy().into_owned()),
                 output_filename: Some("cancelled.gif".into()),
                 render_mode: None,
@@ -811,6 +883,61 @@ mod tests {
             .contains("cancelled.gif.part")));
         let _ = std::fs::remove_dir_all(directory);
     }
+
+    #[test]
+    fn converts_approved_video_presets_to_probeable_outputs() {
+        let Ok(ffmpeg) = tool("ffmpeg") else { return };
+        let Ok(ffprobe) = tool("ffprobe") else { return };
+        let directory = std::env::temp_dir().join(format!("nd-video-presets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let input = directory.join("fixture.mp4");
+        let generated = crate::process::command(&ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", input.to_str().unwrap()])
+            .status()
+            .unwrap();
+        assert!(generated.success());
+        let presets = [
+            ("web.mp4", "mp4", "h264", "aac", 23, "aac"),
+            ("hd.mp4", "mp4", "h264", "aac", 18, "aac"),
+            ("prores.mov", "mov", "prores-422-hq", "pcm_s24le", 0, "pcm_s24le"),
+        ];
+        for (filename, format, codec, audio_codec, crf, expected_audio) in presets {
+            let output = convert(VideoConvertOptions {
+                input_path: input.to_string_lossy().into_owned(),
+                output_format: format.into(),
+                video_codec: codec.into(),
+                quality: 80,
+                audio: true,
+                rate_control: "crf".into(),
+                crf,
+                bitrate_kbps: None,
+                audio_codec: audio_codec.into(),
+                audio_bitrate_kbps: if codec == "prores-422-hq" { 0 } else if filename == "hd.mp4" { 192 } else { 128 },
+                fast_start: format == "mp4",
+                max_height: if codec == "prores-422-hq" { None } else { Some(1080) },
+                output_directory: Some(directory.to_string_lossy().into_owned()),
+                force_cfr: false,
+                target_fps: None,
+                output_filename: Some(filename.into()),
+            }).unwrap();
+            assert!(Path::new(&output).is_file());
+            let probe = crate::process::command(&ffprobe)
+                .args(["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,bits_per_sample:format=format_name", "-of", "json", &output])
+                .output()
+                .unwrap();
+            assert!(probe.status.success());
+            let metadata: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+            let streams = metadata["streams"].as_array().unwrap();
+            let video = streams.iter().find(|stream| stream["codec_type"] == "video").unwrap();
+            let audio = streams.iter().find(|stream| stream["codec_type"] == "audio").unwrap();
+            assert_eq!(video["width"].as_u64(), Some(320));
+            assert_eq!(video["height"].as_u64(), Some(180));
+            assert_eq!(audio["codec_name"].as_str(), Some(expected_audio));
+            if codec == "prores-422-hq" { assert_eq!(audio["bits_per_sample"].as_u64(), Some(24)); }
+        }
+        let _ = std::fs::remove_dir_all(directory);
+    }
 }
 
 pub fn convert(options: VideoConvertOptions) -> Result<String, String> {
@@ -820,6 +947,7 @@ pub fn convert(options: VideoConvertOptions) -> Result<String, String> {
     }
     let dir = options
         .output_directory
+        .as_ref()
         .map(PathBuf::from)
         .unwrap_or_else(|| input.parent().unwrap_or(Path::new(".")).to_path_buf());
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -835,23 +963,36 @@ pub fn convert(options: VideoConvertOptions) -> Result<String, String> {
     let codec = match options.video_codec.as_str() {
         "h264" => "libx264",
         "h265" => "libx265",
+        "prores-422-hq" => "prores_ks",
         "vp8" => "libvpx",
         "vp9" => "libvpx-vp9",
         "av1" => "libaom-av1",
         _ => return Err("Unsupported video codec".into()),
     };
-    let crf = ((100 - options.quality.min(100)) * 3 / 2 + 18).to_string();
+    validate_video_options(&options)?;
     let mut args = vec![
         "-y".into(),
         "-i".into(),
         options.input_path,
         "-c:v".into(),
         codec.into(),
-        "-crf".into(),
-        crf,
-        "-b:v".into(),
-        "0".into(),
     ];
+    if options.video_codec == "prores-422-hq" {
+        args.extend(["-profile:v".into(), "3".into()]);
+    } else if options.rate_control == "bitrate" {
+        let bitrate = options.bitrate_kbps.filter(|value| *value > 0).ok_or("A positive video bitrate is required")?;
+        args.extend(["-b:v".into(), format!("{bitrate}k")]);
+    } else if options.rate_control == "crf" {
+        args.extend(["-crf".into(), options.crf.min(51).to_string()]);
+    } else {
+        return Err("Unsupported video rate-control mode".into());
+    }
+    if let Some(max_height) = options.max_height.filter(|value| *value >= 16) {
+        args.extend(["-vf".into(), format!("scale=w=-2:h='min({max_height},ih)'")]);
+    }
+    if options.fast_start {
+        args.extend(["-movflags".into(), "+faststart".into()]);
+    }
     if options.output_format == "webm" {
         args.extend(["-deadline".into(), "good".into()]);
     }
@@ -870,12 +1011,17 @@ pub fn convert(options: VideoConvertOptions) -> Result<String, String> {
     if options.audio {
         args.extend([
             "-c:a".into(),
-            if options.output_format == "webm" {
+            if options.video_codec == "prores-422-hq" {
+                "pcm_s24le".into()
+            } else if options.output_format == "webm" {
                 "libopus".into()
             } else {
                 "aac".into()
             },
         ]);
+        if options.video_codec != "prores-422-hq" && options.audio_codec == "aac" {
+            args.extend(["-b:a".into(), format!("{}k", options.audio_bitrate_kbps.max(1))]);
+        }
     } else {
         args.push("-an".into());
     }
@@ -884,12 +1030,42 @@ pub fn convert(options: VideoConvertOptions) -> Result<String, String> {
     }
     args.push(output.to_string_lossy().into());
     let ffmpeg = tool("ffmpeg")?;
-    let status = Command::new(ffmpeg)
+    let status = crate::process::command(ffmpeg)
         .args(args)
         .status()
         .map_err(|e| format!("ffmpeg unavailable: {e}"))?;
     if !status.success() {
         return Err("FFmpeg failed to convert the video".into());
     }
+    let metadata = std::fs::metadata(&output)
+        .map_err(|error| format!("FFmpeg reported success but output could not be inspected: {error}"))?;
+    if !metadata.is_file() || metadata.len() == 0 {
+        return Err(format!("FFmpeg reported success but output was not created: {}", output.display()));
+    }
     Ok(output.to_string_lossy().into())
+}
+
+fn validate_video_options(options: &VideoConvertOptions) -> Result<(), String> {
+    if options.video_codec == "prores-422-hq" && options.output_format != "mov" {
+        return Err("ProRes 422 HQ requires a MOV container".into());
+    }
+    if options.video_codec == "prores-422-hq" && options.rate_control != "crf" {
+        return Err("ProRes 422 HQ does not support bitrate rate control".into());
+    }
+    if !matches!(options.audio_codec.as_str(), "aac" | "pcm_s24le") {
+        return Err("Unsupported audio codec".into());
+    }
+    if options.audio_codec == "pcm_s24le" && options.video_codec != "prores-422-hq" {
+        return Err("24-bit PCM audio is reserved for the ProRes preset".into());
+    }
+    if options.fast_start && options.output_format != "mp4" {
+        return Err("Fast Start requires an MP4 container".into());
+    }
+    if options.rate_control == "bitrate" && options.bitrate_kbps.unwrap_or(0) == 0 {
+        return Err("A positive video bitrate is required".into());
+    }
+    if !matches!(options.rate_control.as_str(), "crf" | "bitrate") {
+        return Err("Unsupported video rate-control mode".into());
+    }
+    Ok(())
 }

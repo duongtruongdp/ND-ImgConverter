@@ -19,6 +19,7 @@ export interface GifQueueItem {
   height?: number;
   fps: number;
   quality: number;
+  paletteColors?: number;
   outputDirectory: string;
   status: GifQueueStatus;
   progress?: number;

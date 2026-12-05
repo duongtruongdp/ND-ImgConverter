@@ -19,16 +19,13 @@ import {
   ExternalLink, 
   ArrowRight, 
   Eye, 
-  Sliders,
   ChevronDown,
-  Layers,
-  Activity,
   ArrowLeft,
   Boxes,
   GitBranch,
   MessageCircle,
   Scale,
-  Sun, Moon, Camera, CloudDownload, Keyboard, CircleHelp, Power, Cpu, RefreshCw, Info
+  Sun, Moon, Keyboard, CircleHelp, Power, Cpu, RefreshCw, Info
 } from 'lucide-react';
 import { useFileStore } from './stores/fileStore';
 import { useSettingsStore, DEFAULT_PRESETS } from './stores/settingsStore';
@@ -37,6 +34,7 @@ import { AutomationTab } from './components/automation/AutomationTab';
 import { QualityAnalyzerPill } from './components/analyzer/QualityAnalyzerPill';
 import { AppUpdatePanel, UpdateChecker } from './components/updater/UpdateChecker';
 import { VideoToGifTab } from './components/video/VideoToGifTab';
+import { gifPaletteColorsForQuality } from './components/video/gifQuality';
 import { VideoConverterTab } from './components/video/VideoConverterTab';
 import { GrabStillsTab } from './components/video/GrabStillsTab';
 import { VideoDownloaderTab } from './components/video/VideoDownloaderTab';
@@ -62,6 +60,23 @@ import appIcon from '../src-tauri/icons/icon.png';
 const REPOSITORY_URL = 'https://github.com/duongtruongdp/ND-ImgConverter';
 const SUPPORT_URL = 'https://www.facebook.com/nhatduong.truongnguyen';
 type AboutSubview = 'license' | 'credits' | null;
+
+const VIDEO_QUICK_PRESETS = [
+  { id: 'web-opt', label: 'Web', format: 'mp4' as const, codec: 'h264' as const, crf: 23, audioCodec: 'aac' as const, audioBitrate: 128, maxHeight: 1080, fastStart: true },
+  { id: 'hd-share', label: 'High', format: 'mp4' as const, codec: 'h264' as const, crf: 18, audioCodec: 'aac' as const, audioBitrate: 192, maxHeight: 1080, fastStart: true },
+  { id: 'prores', label: 'ProRes', format: 'mov' as const, codec: 'prores-422-hq' as const, crf: 0, audioCodec: 'pcm_s24le' as const, audioBitrate: 0, maxHeight: null, fastStart: false },
+];
+const GIF_QUICK_PRESETS = [
+  { id: 'compact', label: 'Compact', width: 480, fps: 10, quality: 75 },
+  { id: 'balanced', label: 'Balanced', width: 720, fps: 15, quality: 100 },
+  { id: 'high-quality', label: 'High', width: 1080, fps: 24, quality: 100 },
+];
+
+const imagePresetDisplayName = (preset: (typeof DEFAULT_PRESETS)[number]) => ({
+  'web-optimized': 'Web',
+  'hd-share': 'High',
+  'lossless-png': 'PNG',
+}[preset.id] ?? preset.name);
 
 const aboutPlatformLabel = (target: AppUpdateTarget) => {
   if (target === 'macos-arm64') return 'macOS Apple Silicon';
@@ -136,6 +151,7 @@ export default function App() {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isShortcutReferenceOpen, setIsShortcutReferenceOpen] = useState(false);
   const [isAppMenuOpen, setIsAppMenuOpen] = useState(false);
+  const [gifPresetState, setGifPresetState] = useState<{ width: number; fps: number; quality: number; sourceWidth?: number } | null>(null);
   const localizedAbout = aboutCopy(settings.language);
   
   const formatMenuRef = useRef<HTMLDivElement>(null);
@@ -152,6 +168,14 @@ export default function App() {
   useEffect(() => {
     setIsFormatMenuOpen(false);
   }, [currentTab]);
+
+  useEffect(() => {
+    const handleGifSettingsState = (event: Event) => {
+      setGifPresetState((event as CustomEvent<{ width: number; fps: number; quality: number; sourceWidth?: number }>).detail);
+    };
+    window.addEventListener('nd-gif-settings-state', handleGifSettingsState);
+    return () => window.removeEventListener('nd-gif-settings-state', handleGifSettingsState);
+  }, []);
 
   useEffect(() => {
     void Promise.all([
@@ -260,6 +284,32 @@ export default function App() {
   }, [openAbout]);
 
   const closeAppMenu = () => setIsAppMenuOpen(false);
+
+  const applyContextPreset = (preset: typeof VIDEO_QUICK_PRESETS[number] | typeof GIF_QUICK_PRESETS[number]) => {
+    if (currentTab === 'video-converter' && 'format' in preset) {
+      settings.setVideoProfile({ videoOutputFormat: preset.format, videoCodec: preset.codec, videoCrf: preset.crf, videoRateControl: 'crf', videoAudio: true, videoAudioCodec: preset.audioCodec, videoAudioBitrateKbps: preset.audioBitrate, videoFastStart: preset.fastStart, videoMaxHeight: preset.maxHeight });
+      return;
+    }
+    if (currentTab === 'video' && 'width' in preset) {
+      window.dispatchEvent(new CustomEvent('nd-apply-gif-preset', { detail: preset }));
+    }
+  };
+
+  const activeVideoPresetId = currentTab === 'video-converter'
+    ? VIDEO_QUICK_PRESETS.find((preset) => settings.videoOutputFormat === preset.format
+      && settings.videoCodec === preset.codec
+      && settings.videoRateControl === 'crf'
+      && settings.videoCrf === preset.crf
+      && settings.videoAudio
+      && settings.videoAudioCodec === preset.audioCodec
+      && settings.videoAudioBitrateKbps === preset.audioBitrate
+      && settings.videoFastStart === preset.fastStart
+      && settings.videoMaxHeight === preset.maxHeight
+      && !settings.videoForceCfr)?.id ?? null
+    : null;
+  const activeGifPresetId = currentTab === 'video' && gifPresetState
+    ? GIF_QUICK_PRESETS.find((preset) => Math.min(preset.width, gifPresetState.sourceWidth ?? preset.width) === gifPresetState.width && preset.fps === gifPresetState.fps && preset.quality === gifPresetState.quality)?.id ?? null
+    : null;
 
   // 1. Scan the path and ingest files
   const processIncomingFiles = useCallback(async (rawPaths: string[]) => {
@@ -478,105 +528,54 @@ export default function App() {
       <header
         data-tauri-drag-region
         onMouseDown={handleStartDragging}
-        className="relative h-12 pl-20 pr-5 border-b border-zinc-800/60 flex items-center justify-between bg-[#101216]/80 backdrop-blur-xl z-30 shrink-0 select-none cursor-default"
+        className="relative z-30 flex h-12 shrink-0 items-center justify-between border-b border-zinc-800/60 bg-[#101216]/80 pl-20 pr-5 backdrop-blur-xl select-none cursor-default"
       >
-        {/* Left: Application Menu */}
-        <div ref={appMenuRef} className="relative z-40">
-          <button
-            ref={appMenuButtonRef}
-            type="button"
-            onClick={() => setIsAppMenuOpen((open) => !open)}
-            onMouseDown={(event) => event.stopPropagation()}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-left transition hover:bg-zinc-800/80 focus:outline-none focus:ring-2 focus:ring-blue-500/80 active:bg-zinc-700/80"
-            aria-label={t('appMenu.label')}
-            aria-haspopup="menu"
-            aria-expanded={isAppMenuOpen}
-            title={t('appMenu.label')}
-          >
-            <img src={appIcon} alt="" className="h-6 w-6 rounded-md" />
-          </button>
+        {/* Left: native traffic-light reservation and draggable space */}
+        <div data-tauri-drag-region className="h-full w-16 shrink-0" />
 
-          {isAppMenuOpen && (
-            <div
-              role="menu"
-              aria-label={t('appMenu.label')}
-              onMouseDown={(event) => event.stopPropagation()}
-              className="theme-surface-elevated absolute left-0 top-10 w-64 overflow-hidden rounded-xl border p-1.5 shadow-2xl"
-            >
-              <div className="flex items-center gap-3 border-b px-3 py-2.5" style={{ borderColor: 'var(--theme-border)' }}>
-                <img src={appIcon} alt="" className="h-8 w-8 rounded-lg" />
-                <div className="min-w-0">
-                  <p className="theme-text-primary truncate text-sm font-semibold">ND MediaFlow</p>
-                  <p className="theme-text-muted text-[11px] font-mono">v{appVersion}</p>
-                </div>
-              </div>
-              <div className="py-1">
-                <button type="button" role="menuitem" onClick={() => { closeAppMenu(); setIsShortcutsOpen(true); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  <Keyboard className="h-3.5 w-3.5" /> {t('appMenu.shortcuts')}
-                </button>
-                <button type="button" role="menuitem" onClick={() => openAboutSection('about-media-engines')} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  <Cpu className="h-3.5 w-3.5" /> {t('appMenu.engines')}
-                </button>
-                <button type="button" role="menuitem" onClick={() => openAboutSection('about-application-updates')} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  <RefreshCw className="h-3.5 w-3.5" /> {t('appMenu.updates')}
-                </button>
-                <button type="button" role="menuitem" onClick={() => { closeAppMenu(); openAbout(); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  <Info className="h-3.5 w-3.5" /> {t('appMenu.about')}
-                </button>
-                <button type="button" role="menuitem" onClick={() => { closeAppMenu(); void openExternal(SUPPORT_URL); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  <CircleHelp className="h-3.5 w-3.5" /> {t('appMenu.support')}
-                </button>
-              </div>
-              <div className="border-t pt-1" style={{ borderColor: 'var(--theme-border)' }}>
-                <button type="button" role="menuitem" onClick={() => { closeAppMenu(); void getCurrentWindow().close(); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-red-500/10 hover:text-red-400 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  <Power className="h-3.5 w-3.5" /> {t('appMenu.quit')}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Center: Absolute Fixed Position Tabs */}
-        <div className="absolute left-1/2 z-20 flex min-w-0 max-w-[calc(100vw-24rem)] -translate-x-1/2 items-center overflow-x-auto">
-          <div className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-zinc-800/80 bg-[#15181e] p-1 shadow-inner">
+        {/* Center: compact workspace navigation, centered while the window has room */}
+        <div className="no-drag absolute left-1/2 z-20 flex min-w-0 max-w-[calc(100vw-24rem)] -translate-x-1/2 items-center overflow-x-auto">
+          <div className="theme-surface-muted flex shrink-0 items-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-xl border p-1 shadow-inner">
             <button
+              aria-label={t('nav.imageConverter')}
+              title={t('nav.imageConverter')}
               onClick={() => setCurrentTab('converter')}
-              className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`text-[11px] font-medium px-2.5 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                 currentTab === 'converter'
                   ? 'bg-blue-600 text-white shadow-sm'
                     : 'app-nav-item text-zinc-400'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" /> <span className="whitespace-nowrap">{settings.language === 'vi' ? t('nav.imageConverterCompact') : t('nav.imageConverter')}</span>
+              {t('nav.imageConverterCompact')}
             </button>
-            <button onClick={() => setCurrentTab('video-converter')} className={`text-[11px] font-medium px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${currentTab === 'video-converter' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><ArrowRight className="w-3.5 h-3.5" /> {settings.language === 'vi' ? t('nav.videoConverterCompact') : t('nav.videoConverter')}</button>
+            <button aria-label={t('nav.videoConverter')} title={t('nav.videoConverter')} onClick={() => setCurrentTab('video-converter')} className={`text-[11px] font-medium px-2.5 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${currentTab === 'video-converter' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}>{t('nav.videoConverterCompact')}</button>
             <button
+              aria-label={t('nav.videoToGif')}
+              title={t('nav.videoToGif')}
               onClick={() => setCurrentTab('video')}
-              className={`text-[11px] font-medium px-3.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${currentTab === 'video' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}
+              className={`text-[11px] font-medium px-2.5 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${currentTab === 'video' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}
             >
-              <Activity className="w-3.5 h-3.5" /> <span className="whitespace-nowrap">{settings.language === 'vi' ? t('nav.videoToGifCompact') : t('nav.videoToGif')}</span>
+              {t('nav.videoToGifCompact')}
             </button>
-            <button onClick={() => setCurrentTab('automation')} className={`text-[11px] font-medium px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${currentTab === 'automation' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><Activity className="w-3.5 h-3.5" /> {settings.language === 'vi' ? t('nav.watchFolderCompact') : t('nav.watchFolder')}</button>
-            <button onClick={() => setCurrentTab('grab-stills')} className={`text-[11px] font-medium px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${currentTab === 'grab-stills' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><Camera className="w-3.5 h-3.5" /> {settings.language === 'vi' ? t('nav.grabStillsCompact') : t('nav.grabStills')}</button>
-            <button onClick={() => setCurrentTab('video-downloader')} className={`text-[11px] font-medium px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${currentTab === 'video-downloader' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}><CloudDownload className="w-3.5 h-3.5" /> {settings.language === 'vi' ? t('nav.downloadCompact') : t('nav.download')}</button>
+            <button aria-label={t('nav.watchFolder')} title={t('nav.watchFolder')} onClick={() => setCurrentTab('automation')} className={`text-[11px] font-medium px-2.5 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${currentTab === 'automation' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}>{t('nav.watchFolderCompact')}</button>
+            <button aria-label={t('nav.grabStills')} title={t('nav.grabStills')} onClick={() => setCurrentTab('grab-stills')} className={`text-[11px] font-medium px-2.5 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${currentTab === 'grab-stills' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}>{t('nav.grabStillsCompact')}</button>
+            <button aria-label={t('nav.download')} title={t('nav.download')} onClick={() => setCurrentTab('video-downloader')} className={`text-[11px] font-medium px-2.5 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap ${currentTab === 'video-downloader' ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}>{t('nav.downloadCompact')}</button>
           </div>
         </div>
 
-        {/* Right: Presets & Quick Actions */}
-        <div className="flex items-center gap-2 z-10">
-          <button type="button" onClick={() => setIsShortcutsOpen(true)} className="h-7 w-7 rounded-lg bg-[#171a21] border border-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition cursor-pointer" title={t('nav.keyboardShortcuts')} aria-label={t('nav.keyboardShortcuts')}><Keyboard className="w-3.5 h-3.5" /></button>
+        {/* Right: language, theme, contextual presets, and Application Menu */}
+        <div className="no-drag relative z-40 ml-auto flex shrink-0 items-center justify-end gap-2 pl-2">
           <LanguageSelector compact />
           <button
             onClick={() => settings.setTheme(settings.theme === 'dark' ? 'light' : 'dark')}
-            className="h-7 w-7 rounded-lg bg-[#171a21] border border-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition cursor-pointer"
+            className="theme-surface-control flex h-8 w-8 items-center justify-center rounded-lg border text-zinc-400 transition hover:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/80"
             title={settings.theme === 'dark' ? t('nav.switchToLight') : t('nav.switchToDark')}
           >
             {settings.theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
           {currentTab === 'converter' && (
             <>
-              <div className="hidden xl:flex items-center gap-1 bg-[#15181e] p-1 rounded-xl border border-zinc-800/80">
-                <Sliders className="w-3 h-3 text-zinc-500 ml-1.5 mr-1" />
+              <div className="theme-surface-muted hidden items-center gap-1 rounded-xl border p-1 xl:flex">
                 {DEFAULT_PRESETS.map((p) => (
                   <button
                     key={p.id}
@@ -587,7 +586,7 @@ export default function App() {
                         : 'app-nav-item text-zinc-400'
                     }`}
                   >
-                    {p.name}
+                    {imagePresetDisplayName(p)}
                   </button>
                 ))}
               </div>
@@ -611,6 +610,53 @@ export default function App() {
               )}
             </>
           )}
+          {currentTab === 'video-converter' && (
+              <div className="theme-surface-muted hidden items-center gap-1 rounded-xl border p-1 xl:flex">
+              {VIDEO_QUICK_PRESETS.map((preset) => (
+                <button key={preset.id} type="button" onClick={() => applyContextPreset(preset)} className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${activeVideoPresetId === preset.id ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}>{preset.label}</button>
+              ))}
+            </div>
+          )}
+          {currentTab === 'video' && (
+              <div className="theme-surface-muted hidden items-center gap-1 rounded-xl border p-1 xl:flex">
+              {GIF_QUICK_PRESETS.map((preset) => (
+                <button key={preset.id} type="button" onClick={() => applyContextPreset(preset)} title={`Quality ${preset.quality} · ${gifPaletteColorsForQuality(preset.quality)} colors · Infinite loop`} className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${activeGifPresetId === preset.id ? 'bg-blue-600 text-white shadow-sm' : 'app-nav-item text-zinc-400'}`}>{preset.label}</button>
+              ))}
+            </div>
+          )}
+          <div ref={appMenuRef} className="relative ml-1 border-l border-zinc-700/70 pl-2">
+            <button
+              ref={appMenuButtonRef}
+              type="button"
+              onClick={() => setIsAppMenuOpen((open) => !open)}
+              onMouseDown={(event) => event.stopPropagation()}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-left transition hover:bg-zinc-800/80 focus:outline-none focus:ring-2 focus:ring-blue-500/80 active:bg-zinc-700/80"
+              aria-label={t('appMenu.label')}
+              aria-haspopup="menu"
+              aria-expanded={isAppMenuOpen}
+              title={t('appMenu.label')}
+            >
+              <img src={appIcon} alt="" className="h-6 w-6 rounded-md" />
+            </button>
+            {isAppMenuOpen && (
+              <div role="menu" aria-label={t('appMenu.label')} onMouseDown={(event) => event.stopPropagation()} className="theme-surface-elevated absolute right-0 top-10 w-[250px] overflow-hidden rounded-xl border p-3 shadow-2xl">
+                <div className="flex items-center gap-3 border-b px-3 py-2.5" style={{ borderColor: 'var(--theme-border)' }}>
+                  <img src={appIcon} alt="" className="h-9 w-9 rounded-lg" />
+                  <div className="min-w-0"><p className="theme-text-primary truncate text-sm font-semibold">ND MediaFlow</p><p className="theme-text-muted text-[11px] font-mono">v{appVersion}</p></div>
+                </div>
+                <div className="py-1">
+                  <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider theme-text-muted">{t('appMenu.application')}</p>
+                  <button type="button" role="menuitem" onClick={() => { closeAppMenu(); setIsShortcutsOpen(true); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500"><Keyboard className="h-3.5 w-3.5" /> {t('appMenu.shortcuts')}</button>
+                  <button type="button" role="menuitem" onClick={() => openAboutSection('about-media-engines')} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500"><Cpu className="h-3.5 w-3.5" /> {t('appMenu.engines')}</button>
+                  <button type="button" role="menuitem" onClick={() => openAboutSection('about-application-updates')} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500"><RefreshCw className="h-3.5 w-3.5" /> {t('appMenu.updates')}</button>
+                  <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider theme-text-muted">{t('appMenu.information')}</p>
+                  <button type="button" role="menuitem" onClick={() => { closeAppMenu(); openAbout(); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500"><Info className="h-3.5 w-3.5" /> {t('appMenu.about')}</button>
+                  <button type="button" role="menuitem" onClick={() => { closeAppMenu(); void openExternal(SUPPORT_URL); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:theme-surface-control focus:outline-none focus:ring-2 focus:ring-blue-500"><CircleHelp className="h-3.5 w-3.5" /> {t('appMenu.support')}</button>
+                </div>
+                <div className="border-t pt-1" style={{ borderColor: 'var(--theme-border)' }}><button type="button" role="menuitem" onClick={() => { closeAppMenu(); void getCurrentWindow().close(); }} className="theme-text-secondary flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-red-500/10 hover:text-red-400 focus:outline-none focus:ring-2 focus:ring-blue-500"><Power className="h-3.5 w-3.5" /> {t('appMenu.quit')}</button></div>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

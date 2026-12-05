@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   fitTimeline,
   clampVisibleRange,
+  buildTimelineTicks,
   isValidSelection,
   moveInMarker,
   moveOutMarker,
@@ -12,6 +13,26 @@ import {
   timeFromPointer,
   zoomTimeline,
 } from '../src/components/video/timeline.ts';
+
+test('timeline ruler keeps major labels bounded and minor ticks unlabeled', () => {
+  const ticks = buildTimelineTicks({ start: 0, end: 16 }, 1_600, 30);
+  const major = ticks.filter((tick) => tick.major);
+  assert.equal(major[0].edge, 'start');
+  assert.equal(major.at(-1).edge, 'end');
+  assert.ok(major.length <= 13);
+  assert.ok(ticks.some((tick) => !tick.major));
+  assert.ok(ticks.every((tick, index) => index === 0 || tick.value >= ticks[index - 1].value));
+});
+
+test('timeline ruler adapts to short zoomed ranges without duplicate edge labels', () => {
+  const ticks = buildTimelineTicks({ start: 0.333, end: 0.5 }, 900, 30);
+  const labels = ticks.filter((tick) => tick.major);
+  assert.equal(labels.filter((tick) => tick.edge === 'start').length, 1);
+  assert.equal(labels.filter((tick) => tick.edge === 'end').length, 1);
+  assert.ok(labels.length <= 13);
+  assert.ok(labels.every((tick) => tick.value >= 0.333 && tick.value <= 0.5));
+  assert.ok(labels.every((tick) => tick.withMilliseconds));
+});
 
 test('zoom keeps the anchor timestamp stable', () => {
   const zoomed = zoomTimeline(fitTimeline(900), 900, 2, 450);

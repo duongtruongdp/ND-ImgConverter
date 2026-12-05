@@ -4,6 +4,7 @@ mod engine;
 mod engine_update;
 mod errors;
 mod models;
+mod process;
 mod runtime;
 mod video;
 mod watermark;
@@ -431,10 +432,29 @@ struct VideoBatchOptions {
     video_codec: String,
     quality: u8,
     audio: bool,
+    #[serde(default = "default_rate_control")]
+    rate_control: String,
+    #[serde(default = "default_crf")]
+    crf: u8,
+    #[serde(default)]
+    bitrate_kbps: Option<u32>,
+    #[serde(default = "default_audio_codec")]
+    audio_codec: String,
+    #[serde(default = "default_audio_bitrate")]
+    audio_bitrate_kbps: u32,
+    #[serde(default)]
+    fast_start: bool,
+    #[serde(default)]
+    max_height: Option<u32>,
     output_directory: Option<String>,
     force_cfr: bool,
     target_fps: Option<f64>,
 }
+
+fn default_rate_control() -> String { "crf".into() }
+fn default_crf() -> u8 { 48 }
+fn default_audio_codec() -> String { "aac".into() }
+fn default_audio_bitrate() -> u32 { 128 }
 
 #[derive(serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -494,6 +514,13 @@ async fn convert_videos(app: AppHandle, batch: VideoBatchOptions) -> Result<Vec<
                 video_codec: batch.video_codec.clone(),
                 quality: batch.quality,
                 audio: batch.audio,
+                rate_control: batch.rate_control.clone(),
+                crf: batch.crf,
+                bitrate_kbps: batch.bitrate_kbps,
+                audio_codec: batch.audio_codec.clone(),
+                audio_bitrate_kbps: batch.audio_bitrate_kbps,
+                fast_start: batch.fast_start,
+                max_height: batch.max_height,
                 output_directory: batch.output_directory.clone(),
                 force_cfr: batch.force_cfr,
                 target_fps: batch.target_fps,

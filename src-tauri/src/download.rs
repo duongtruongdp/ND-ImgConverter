@@ -93,6 +93,7 @@ fn cancelled_error() -> String {
 use std::os::unix::process::CommandExt;
 
 fn spawn_media_command(mut command: Command) -> io::Result<Child> {
+    crate::process::configure(&mut command);
     #[cfg(unix)]
     unsafe {
         command.pre_exec(|| {
@@ -121,7 +122,8 @@ fn terminate_process_tree(child: &mut Child) {
     }
     #[cfg(windows)]
     {
-        let _ = Command::new("taskkill")
+        let mut taskkill = crate::process::command("taskkill");
+        let _ = taskkill
             .args(["/PID", &child.id().to_string(), "/T", "/F"])
             .status();
     }
@@ -345,7 +347,7 @@ fn pot_provider_path() -> Option<String> {
 }
 
 fn provider_readiness(path: &str) -> String {
-    match Command::new(path).arg("--version").output() {
+    match crate::process::command(path).arg("--version").output() {
         Ok(output) if output.status.success() => {
             let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
             if version.is_empty() {
@@ -605,7 +607,7 @@ fn yt_dlp_version() -> String {
     let Ok(path) = crate::video::tool("yt-dlp") else {
         return "unavailable".into();
     };
-    Command::new(path)
+    crate::process::command(path)
         .arg("--version")
         .output()
         .ok()
@@ -769,7 +771,7 @@ fn structured_error(detail: &str) -> String {
 
 fn verify_output(path: &str, expected_container: &str, audio_required: bool) -> Result<(), String> {
     let ffprobe = crate::video::tool("ffprobe")?;
-    let output = Command::new(ffprobe)
+    let output = crate::process::command(ffprobe)
         .args([
             "-v",
             "error",
@@ -1035,7 +1037,7 @@ pub fn analyze(request: &AnalyzeRequest) -> Result<DownloadMetadata, String> {
         )
     })?;
     let output = run_cancelable_output({
-        let mut command = Command::new(ytdlp);
+        let mut command = crate::process::command(ytdlp);
         command.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
         command
     })
@@ -1182,7 +1184,7 @@ pub fn download(app: AppHandle, request: DownloadRequest, job_id: &str) -> Resul
         )
     })?;
     args.extend(["--ffmpeg-location".into(), ffmpeg, url]);
-    let mut command = Command::new(ytdlp);
+    let mut command = crate::process::command(ytdlp);
     command
         .args(args)
         .stdout(Stdio::piped())
@@ -1452,7 +1454,7 @@ pub fn analyze_gallery(request: &GalleryAnalyzeRequest) -> Result<GalleryMetadat
     })?;
     let args = build_gallery_analyze_args(request)?;
     let output = run_cancelable_output({
-        let mut command = Command::new(gallery);
+        let mut command = crate::process::command(gallery);
         command.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
         command
     })
@@ -1516,7 +1518,7 @@ pub fn download_gallery(app: AppHandle, request: GalleryDownloadRequest, job_id:
             speed: None,
         },
     );
-    let mut command = Command::new(gallery);
+    let mut command = crate::process::command(gallery);
     command.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = spawn_media_command(command)
         .map_err(|error| error_json("Gallery engine unavailable", "gallery-dl could not be started.", &error.to_string()))?;

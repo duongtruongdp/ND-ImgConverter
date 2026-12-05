@@ -600,7 +600,7 @@ fn validate_command(command: &str, kind: BinaryKind) -> Result<String, Validatio
 const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn run_command(path: &Path, args: &[&str]) -> Result<Output, ValidationFailure> {
-    let mut child = Command::new(path)
+    let mut child = crate::process::command(path)
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

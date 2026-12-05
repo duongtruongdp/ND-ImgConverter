@@ -117,6 +117,13 @@ export const AutomationTab = () => {
             videoCodec: settings.videoCodec,
             quality: settings.videoQuality,
             audio: settings.videoAudio,
+            rateControl: settings.videoRateControl,
+            crf: settings.videoCrf,
+            bitrateKbps: settings.videoBitrateKbps,
+            audioCodec: settings.videoAudioCodec,
+            audioBitrateKbps: settings.videoAudioBitrateKbps,
+            fastStart: settings.videoFastStart,
+            maxHeight: settings.videoMaxHeight,
             outputDirectory: processedPath,
             forceCfr: settings.videoForceCfr,
             targetFps: settings.videoForceCfr ? Number(settings.videoTargetFps) : null,
@@ -237,7 +244,7 @@ export const AutomationTab = () => {
             <div className="flex flex-wrap items-center gap-2">
               {profileMenu('video-format', settings.videoOutputFormat, VIDEO_OUTPUT_FORMATS.map((value) => ({ value, label: value.toUpperCase() })), (value) => settings.setVideoProfile({ videoOutputFormat: value as typeof settings.videoOutputFormat }))}
               {profileMenu('video-codec', settings.videoCodec, VIDEO_CODECS.map((codec) => ({ value: codec.value, label: codec.label })), (value) => settings.setVideoProfile({ videoCodec: value as typeof settings.videoCodec }))}
-              <label className="text-[11px] text-zinc-400 flex items-center gap-1">{t('automation.quality')} <input type="number" min="1" max="100" disabled={isWatching} value={settings.videoQuality} onChange={(event) => settings.setVideoProfile({ videoQuality: Number(event.target.value) })} className="app-input w-16 h-8 rounded-lg px-2" /></label>
+              <label className="text-[11px] text-zinc-400 flex items-center gap-1">{settings.videoRateControl === 'crf' ? 'CRF' : t('automation.quality')} <input type="number" min={settings.videoRateControl === 'crf' ? 0 : 1} max={settings.videoRateControl === 'crf' ? 51 : 100} disabled={isWatching} value={settings.videoRateControl === 'crf' ? settings.videoCrf : settings.videoQuality} onChange={(event) => settings.setVideoProfile(settings.videoRateControl === 'crf' ? { videoCrf: Number(event.target.value) } : { videoQuality: Number(event.target.value) })} className="app-input w-16 h-8 rounded-lg px-2" /></label>
             </div>
           </div>
           <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3">

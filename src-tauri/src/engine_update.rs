@@ -908,7 +908,7 @@ pub(crate) fn validate_install_asset(asset: &EngineAsset) -> Result<(), String> 
 fn available_space(path: &Path) -> Option<u64> {
     #[cfg(unix)]
     {
-        let output = std::process::Command::new("df")
+        let output = crate::process::command("df")
             .args(["-Pk", path.to_string_lossy().as_ref()])
             .output()
             .ok()?;
@@ -1539,7 +1539,7 @@ mod tests {
             panic!("authentic local yt-dlp binaries are required for this acceptance test");
         }
         let version = |path: &Path| {
-            let output = std::process::Command::new(path)
+            let output = crate::process::command(path)
                 .arg("--version")
                 .output()
                 .expect("yt-dlp must start");
